@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#6b1530">
+  <title>Agenda 2027 · Women Business</title>
+  <meta name="description" content="Les 8 événements Women Business en 2027 : ateliers, Brain Apéro, grande conférence et gala des Women Business Awards. Programme et inscriptions.">
+  <link rel="icon" href="img/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="agenda">
+<div id="site-header"></div>
+
+<main>
+  <section class="page-hero">
+    <div class="wrap reveal">
+      <p class="eyebrow">Agenda 2027</p>
+      <h1>Huit rendez-vous, de janvier à <em>décembre</em></h1>
+      <p class="lead">Cliquez sur un événement pour voir le programme détaillé, les tarifs et vous inscrire.</p>
+    </div>
+    <div class="madras" aria-hidden="true"></div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="filters" aria-label="Filtrer les événements">
+        <button class="chip is-active" data-filter="tous" aria-pressed="true">Tous</button>
+        <button class="chip" data-filter="phare" aria-pressed="false">Temps forts</button>
+        <button class="chip" data-filter="reseau" aria-pressed="false">Réseau</button>
+        <button class="chip" data-filter="formation" aria-pressed="false">Formation</button>
+        <button class="chip" data-filter="developpement" aria-pressed="false">Développement perso</button>
+        <button class="chip" data-filter="bien-etre" aria-pressed="false">Bien-être</button>
+      </div>
+      <div class="events" id="events"></div>
+      <p class="note">Les lieux et intervenantes sont annoncés au fur et à mesure de leur confirmation. Tarif réduit pour les <a href="adherer.html">adhérentes</a>, et 2 places solidaires gratuites par atelier pour des femmes orientées par nos partenaires.</p>
+    </div>
+  </section>
+
+  <section id="awards" class="section section-dark">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow eyebrow-gold">Samedi 11 décembre 2027</p>
+        <h2>Women Business <em>Awards</em></h2>
+        <p>Une soirée de gala pour célébrer les entrepreneures de l'année. Six trophées, fabriqués par une artisane locale.</p>
+      </div>
+      <div class="awards" id="awards-list"></div>
+      <div class="awards-cta reveal">
+        <p>Vous connaissez une entrepreneure qui mérite d'être mise en lumière ?</p>
+        <button class="btn btn-gold" data-open-form="candidature">Proposer une candidate</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="site-footer"></div>
+<script src="js/config.js"></script>
+<script src="js/events.js"></script>
+<script src="js/news.js"></script>
+<script src="js/site.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/anim.js"></script>
+</body>
+</html>
