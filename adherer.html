@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#6b1530">
+  <title>Adhérer · Women Business</title>
+  <meta name="description" content="Devenez membre de Women Business : formules d'adhésion, avantages des membres et demande d'adhésion en ligne.">
+  <link rel="icon" href="img/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="adherer">
+<div id="site-header"></div>
+
+<main>
+  <section class="page-hero">
+    <div class="wrap reveal">
+      <p class="eyebrow">Adhérer</p>
+      <h1>Rejoignez le réseau <em>Women Business</em></h1>
+      <p class="lead">Adhérer, c'est profiter de tarifs réduits sur tous nos événements, rejoindre une communauté d'entraide et donner de la visibilité à votre entreprise.</p>
+    </div>
+    <div class="madras" aria-hidden="true"></div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">Les avantages</p>
+        <h2>Ce que l'adhésion vous apporte</h2>
+      </div>
+      <div class="pillars">
+        <article class="pillar reveal"><div class="pillar-icon" aria-hidden="true">€</div><h3>Des tarifs réduits</h3><p>Environ 10 à 20 € d'économie sur chaque atelier, la conférence et le gala.</p></article>
+        <article class="pillar reveal"><div class="pillar-icon" aria-hidden="true">❖</div><h3>Le réseau d'entraide</h3><p>Échanges entre membres toute l'année : conseils, contacts, coups de main.</p></article>
+        <article class="pillar reveal"><div class="pillar-icon" aria-hidden="true">✦</div><h3>De la visibilité</h3><p>Votre entreprise mise en avant sur nos réseaux et lors de nos événements.</p></article>
+        <article class="pillar reveal"><div class="pillar-icon" aria-hidden="true">◆</div><h3>La priorité</h3><p>Inscription prioritaire aux ateliers à places limitées.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-tint">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">Les formules</p>
+        <h2>Choisissez votre adhésion</h2>
+        <p>Valable pour l'année civile, de janvier à décembre.</p>
+      </div>
+      <div class="plans" id="formules"></div>
+    </div>
+  </section>
+
+  <section class="section" id="formulaire">
+    <div class="wrap split">
+      <div class="reveal">
+        <p class="eyebrow">En 3 étapes</p>
+        <h2>Comment adhérer ?</h2>
+        <ol class="steps">
+          <li><b>Remplissez le formulaire</b><span>Deux minutes suffisent.</span></li>
+          <li><b>Réglez votre cotisation</b><span>Nous vous envoyons les modalités de paiement par e-mail.</span></li>
+          <li><b>Bienvenue dans le réseau !</b><span>Vous recevez votre confirmation et profitez des tarifs adhérentes dès le prochain événement.</span></li>
+        </ol>
+        <div id="paiement"></div>
+      </div>
+      <form class="card form reveal" data-form="adhesion" novalidate>
+        <h3>Demande d'adhésion</h3>
+        <label>Formule<select name="formule" id="formule-select"></select></label>
+        <div class="row2">
+          <label>Prénom<input name="prenom" required autocomplete="given-name"></label>
+          <label>Nom<input name="nom" required autocomplete="family-name"></label>
+        </div>
+        <div class="row2">
+          <label>E-mail<input type="email" name="email" required autocomplete="email"></label>
+          <label>Téléphone<input type="tel" name="telephone" autocomplete="tel"></label>
+        </div>
+        <div class="row2">
+          <label>Entreprise ou projet<input name="entreprise" autocomplete="organization"></label>
+          <label>Activité<input name="activite" placeholder="ex. cosmétiques, conseil…"></label>
+        </div>
+        <label>Votre situation
+          <select name="situation">
+            <option>J'ai une entreprise</option>
+            <option>Je suis indépendante / freelance</option>
+            <option>J'ai un projet de création</option>
+            <option>Autre</option>
+          </select>
+        </label>
+        <label>Ce que vous attendez du réseau<textarea name="message" rows="3"></textarea></label>
+        <label class="check"><input type="checkbox" name="statuts" required> J'adhère aux valeurs de l'association (bienveillance, entraide, respect).</label>
+        <label class="check"><input type="checkbox" name="rgpd" required> J'accepte que mes données soient utilisées uniquement pour gérer mon adhésion et me tenir informée des activités de l'association.</label>
+        <button class="btn" type="submit">Envoyer ma demande</button>
+        <p class="form-status" role="status"></p>
+      </form>
+    </div>
+  </section>
+
+  <section class="section section-tint">
+    <div class="wrap narrow">
+      <div class="section-head reveal">
+        <p class="eyebrow">Questions fréquentes</p>
+        <h2>Vous vous posez une question ?</h2>
+      </div>
+      <div class="faq" id="faq"></div>
+      <p class="center"><a href="contact.html" class="link-arrow">Une autre question ? Écrivez-nous →</a></p>
+    </div>
+  </section>
+</main>
+
+<div id="site-footer"></div>
+<script src="js/config.js"></script>
+<script src="js/events.js"></script>
+<script src="js/news.js"></script>
+<script src="js/site.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/anim.js"></script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#6b1530">
+  <title>Contact · Women Business</title>
+  <meta name="description" content="Contactez l'association Women Business : inscriptions, adhésion, partenariats, presse, bénévolat.">
+  <link rel="icon" href="img/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="contact">
+<div id="site-header"></div>
+
+<main>
+  <section class="page-hero">
+    <div class="wrap reveal">
+      <p class="eyebrow">Contact</p>
+      <h1>Une question ? <em>Écrivez-nous</em></h1>
+      <p class="lead">Inscriptions, adhésion, partenariats, presse ou envie de devenir bénévole : nous vous répondons rapidement.</p>
+    </div>
+    <div class="madras" aria-hidden="true"></div>
+  </section>
+
+  <section class="section">
+    <div class="wrap split">
+      <div class="reveal">
+        <h2>Nos coordonnées</h2>
+        <ul class="contact-list" id="contact-list"></ul>
+      </div>
+      <form class="card form reveal" data-form="contact" novalidate>
+        <h3>Envoyer un message</h3>
+        <div class="row2">
+          <label>Nom<input name="nom" required autocomplete="name"></label>
+          <label>E-mail<input type="email" name="email" required autocomplete="email"></label>
+        </div>
+        <label>Objet
+          <select name="objet">
+            <option>Question générale</option>
+            <option>Inscription à un événement</option>
+            <option>Adhésion</option>
+            <option>Partenariat</option>
+            <option>Devenir bénévole</option>
+            <option>Presse</option>
+          </select>
+        </label>
+        <label>Message<textarea name="message" rows="5" required></textarea></label>
+        <label class="check"><input type="checkbox" name="rgpd" required> J'accepte que mes données soient utilisées uniquement pour répondre à ma demande.</label>
+        <button class="btn" type="submit">Envoyer</button>
+        <p class="form-status" role="status"></p>
+      </form>
+    </div>
+  </section>
+</main>
+
+<div id="site-footer"></div>
+<script src="js/config.js"></script>
+<script src="js/events.js"></script>
+<script src="js/news.js"></script>
+<script src="js/site.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/anim.js"></script>
+</body>
+</html>
