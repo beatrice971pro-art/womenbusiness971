@@ -1,0 +1,103 @@
+# Mise en ligne de Women Business sur un VPS (OVH)
+
+Le site fonctionne de deux façons :
+
+- **Sans serveur** (aperçu, fichiers ouverts directement) : mode démonstration, les comptes restent dans le navigateur.
+- **Avec le serveur** `server/server.js` : vrais comptes (adhérentes, partenaires, bureau), mots de passe protégés, base de données SQLite. C'est ce mode qu'on installe sur le VPS.
+
+Le serveur n'a **aucune dépendance** à installer : il suffit de Node.js 22.5 ou plus récent.
+
+## 1. Préparer le VPS (Ubuntu ou Debian)
+
+```bash
+sudo apt update && sudo apt install -y nginx git
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs
+sudo useradd --system --create-home --shell /usr/sbin/nologin womenbusiness
+sudo -u womenbusiness git clone https://github.com/beatrice971pro-art/womenbusiness971.git /home/womenbusiness/site
+```
+
+## 2. Lancer le site en service (redémarre tout seul)
+
+Créer `/etc/systemd/system/womenbusiness.service` :
+
+```ini
+[Unit]
+Description=Site Women Business
+After=network.target
+
+[Service]
+User=womenbusiness
+WorkingDirectory=/home/womenbusiness/site
+ExecStart=/usr/bin/node server/server.js
+Restart=always
+Environment=PORT=3000
+Environment=HOST=127.0.0.1
+Environment=TRUST_PROXY=1
+Environment=COOKIE_SECURE=1
+Environment=DATA_DIR=/home/womenbusiness/donnees
+# Première administratrice : créée au premier démarrage, puis retirez ces deux lignes.
+Environment=ADMIN_EMAIL=bureau@exemple.fr
+Environment=ADMIN_PASSWORD=un-mot-de-passe-long-et-unique
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now womenbusiness
+sudo systemctl status womenbusiness
+```
+
+Une fois connectée avec ce compte, retirez les lignes `ADMIN_EMAIL` et `ADMIN_PASSWORD`, puis `sudo systemctl daemon-reload && sudo systemctl restart womenbusiness`.
+
+## 3. nginx et HTTPS
+
+`/etc/nginx/sites-available/womenbusiness` :
+
+```nginx
+server {
+    server_name womenbusiness971.fr www.womenbusiness971.fr;
+    client_max_body_size 2m;
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+```bash
+sudo ln -s /etc/nginx/sites-available/womenbusiness /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo apt install -y certbot python3-certbot-nginx
+sudo certbot --nginx -d womenbusiness971.fr -d www.womenbusiness971.fr
+```
+
+(Remplacez le nom de domaine par le vôtre, après l'avoir fait pointer vers l'adresse IP du VPS dans l'espace OVH.)
+
+## 4. Mettre à jour le site
+
+```bash
+cd /home/womenbusiness/site && sudo -u womenbusiness git pull && sudo systemctl restart womenbusiness
+```
+
+## 5. Sauvegarder les comptes
+
+Toutes les données sont dans le dossier `DATA_DIR` (`womenbusiness.db`). Une copie quotidienne suffit :
+
+```bash
+sudo crontab -e
+# ajouter :
+15 3 * * * sqlite3 /home/womenbusiness/donnees/womenbusiness.db ".backup /home/womenbusiness/sauvegarde-$(date +\%u).db"
+```
+
+(`sudo apt install -y sqlite3` ; on garde ainsi 7 jours de sauvegardes.)
+
+## Billetterie HelloAsso / AssoConnect
+
+- **Tarif normal** : collez le lien public de l'événement dans `js/events.js` (champ `billetterie`). Il apparaît sur l'accueil et dans la fiche de l'événement.
+- **Tarif adhérente** : créez un tarif réservé (ou un code promo) sur HelloAsso / AssoConnect, puis collez son lien dans *Mon espace › Billetterie adhérente*. Seules les adhérentes connectées et à jour le voient.
+- Les adhésions sont activées à la main par le bureau dans *Mon espace › Adhésions*, à réception de la cotisation.

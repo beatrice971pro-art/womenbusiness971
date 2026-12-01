@@ -702,3 +702,113 @@ body.sans-anim .read-bar { transition: none; }
   .marquee-track { flex-wrap: wrap; width: auto; justify-content: center; } .marquee-track span:nth-child(n+10) { display: none; }
   .tilt { transform: none !important; }
 }
+
+/* ===================== COMPTES, BILLETTERIE, ESPACE ===================== */
+.linkish { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-weight: 600; }
+.code { font: 600 .9em ui-monospace, Menlo, Consolas, monospace; background: var(--sand); color: var(--plum); padding: .1em .45em; border-radius: 6px; letter-spacing: .04em; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+/* Connexion / création de compte */
+.choice { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.choice legend { font-size: .88rem; font-weight: 500; color: var(--plum); margin-bottom: 6px; padding: 0; }
+.form .choice label { display: flex; gap: 10px; align-items: flex-start; border: 1.5px solid var(--line); border-radius: 12px; padding: 12px; cursor: pointer; background: var(--card); }
+.form .choice label:has(input:checked) { border-color: var(--plum); box-shadow: 0 0 0 1px var(--plum); }
+.form .choice input { width: auto; margin-top: 3px; accent-color: var(--plum); }
+.choice b { display: block; color: var(--plum); }
+.choice small { color: var(--muted); font-weight: 400; }
+.demo-box { margin-top: 18px; padding: 14px; border-radius: 14px; background: #fdf0d6; color: #5a3b00; font-size: .88rem; }
+.demo-box p { margin: 0 0 10px; }
+.demo-accounts { display: flex; flex-wrap: wrap; gap: 6px; }
+.demo-accounts .chip { background: var(--card); font-size: .82rem; }
+
+/* Billetterie dans la fiche événement */
+.ticket { margin-top: 24px; }
+.ticket-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ticket-opt { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.ticket-opt > span { font-size: .75rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 600; }
+.ticket-opt > b { font: 700 1.8rem/1 var(--serif); color: var(--plum); }
+.ticket-opt p { margin: 0; }
+.ticket-opt.member { background: var(--plum); border-color: var(--plum); color: #f2dfe3; }
+.ticket-opt.member > span, .ticket-opt.member .small-muted { color: #f0d9de; }
+.ticket-opt.member > b { color: var(--gold); }
+.ticket-opt.member .code { background: rgba(255,255,255,.15); color: #fff; }
+.ticket-opt [data-member-ticket] { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+
+/* Carte « prochain rendez-vous » */
+.next-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.next-member { margin: 12px 0 0; font-size: .88rem; color: #f0d9de; }
+.next-member a, .next-member .linkish { color: var(--gold); }
+
+/* Logos partenaires */
+.logos .logo-tile { display: grid; place-items: center; gap: 4px; min-height: 96px; padding: 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); text-decoration: none; color: var(--plum); text-align: center; }
+.logos .logo-tile img { max-height: 64px; max-width: 100%; object-fit: contain; }
+.logos .logo-tile small { color: var(--muted); font-size: .78rem; }
+
+/* Mon espace */
+.espace-hero { padding-bottom: clamp(40px, 5vw, 64px); }
+.espace-section { padding-top: 40px; }
+.espace-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 6px; margin-bottom: 28px; background: var(--sand); border-radius: 16px; scrollbar-width: thin; }
+.espace-tabs button { flex: none; border: 0; background: transparent; border-radius: 12px; padding: 10px 16px; font: 600 .92rem var(--sans); color: var(--muted); cursor: pointer; white-space: nowrap; }
+.espace-tabs button[aria-selected="true"] { background: var(--card); color: var(--plum); box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.espace-block + .espace-block { margin-top: 48px; }
+.espace-block h2 { font-size: clamp(1.4rem, 2.6vw, 1.9rem); }
+.offers { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.offer { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; }
+.offer h3 { font-size: 1.15rem; margin: 0 0 .2em; padding-right: 70px; }
+.offer p { color: var(--muted); font-size: .93rem; margin: 0 0 .6em; }
+.offer .offer-by, .partner .offer-by { color: var(--berry); font-weight: 600; font-size: .85rem; margin-bottom: .5em; }
+.offer-tag { position: absolute; top: 16px; right: 16px; background: var(--gold); color: var(--plum); font-weight: 700; font-size: .85rem; padding: .25em .7em; border-radius: 999px; }
+.offer-foot { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: .85rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 10px; }
+.offer-foot a { font-weight: 600; color: var(--berry); }
+.partners { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.partner { display: grid; grid-template-columns: 72px 1fr; gap: 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+.partner h3 { font-size: 1.1rem; margin-bottom: .2em; }
+.partner p { font-size: .92rem; margin: 0 0 .5em; }
+.partner-links { font-weight: 600; }
+.partner-logo { width: 72px; height: 72px; border-radius: 16px; overflow: hidden; display: grid; place-items: center; background: var(--sand); border: 1px solid var(--line); flex: none; }
+.partner-logo img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.partner-logo span { font: 700 1.8rem var(--serif); color: var(--plum); }
+.logo-edit { display: flex; gap: 16px; align-items: center; }
+.logo-edit .linkish { font-size: .85rem; color: var(--berry); margin-top: 6px; }
+.locked, .empty-box { text-align: center; background: var(--card); border: 1px dashed var(--line); border-radius: var(--radius); padding: clamp(24px, 5vw, 48px); color: var(--muted); }
+.locked h2 { font-size: 1.6rem; }
+.locked p { max-width: 36em; margin-inline: auto; }
+.empty-box { margin: 0; padding: 24px; }
+.status-line { background: var(--sand); border-radius: 14px; padding: 14px 18px; margin-bottom: 20px; font-size: .95rem; }
+.status-line .badge { margin: 0 4px; }
+.narrow-form { max-width: 640px; }
+.danger-zone { max-width: 640px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); font-size: .9rem; color: var(--muted); }
+.offers-admin h2 { font-size: 1.5rem; }
+.offer-admin { margin-bottom: 14px; }
+.offer-admin-bar { display: flex; gap: 14px; align-items: center; padding: 8px 4px 0; font-size: .88rem; }
+.offer-admin-bar .linkish { color: var(--plum); }
+.table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.admin-table { width: 100%; border-collapse: collapse; font-size: .92rem; min-width: 620px; }
+.admin-table th { text-align: left; font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.admin-table td { padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.admin-table tr:last-child td { border-bottom: 0; }
+.admin-table small { color: var(--muted); }
+.admin-table select { font: inherit; padding: .45em .6em; border-radius: 8px; border: 1.5px solid var(--line); background: var(--cream); color: var(--ink); }
+.tickets { display: grid; gap: 12px; }
+.ticket-line { display: grid; grid-template-columns: 1fr auto auto; gap: 8px 20px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px; }
+.ticket-line > div:first-child span { display: block; color: var(--muted); font-size: .88rem; }
+.ticket-line small { grid-column: 1 / -1; color: var(--muted); }
+.ticket-prices s { color: var(--muted); }
+.ticket-prices b { font: 700 1.4rem var(--serif); color: var(--plum); }
+.ticket-admin { grid-template-columns: 1.2fr 1.4fr .8fr auto; align-items: end; margin-bottom: 12px; box-shadow: none; padding: 18px 20px; }
+.ticket-admin > div span { display: block; font-size: .85rem; color: var(--muted); }
+.ticket-admin .form-status { grid-column: 1 / -1; }
+body.sombre .demo-box { background: #3a2c12; color: #f6e2b8; }
+body.sombre .ticket-opt.member { background: #4a1f2e; }
+@media (max-width: 820px) {
+  .ticket-admin { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .choice, .ticket-row { grid-template-columns: 1fr; }
+  .partners { grid-template-columns: 1fr; }
+  .partner { grid-template-columns: 56px 1fr; }
+  .partner-logo { width: 56px; height: 56px; }
+  .ticket-line { grid-template-columns: 1fr; }
+}
+.offer-foot:empty { display: none; }
+.ticket-opt, .ticket-opt p { text-align: left; }

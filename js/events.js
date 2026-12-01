@@ -5,6 +5,11 @@
      Tant que c'est false, le site affiche « à confirmer » et ne publie
      PAS le nom des intervenantes.
    - complet : passez à true pour fermer les inscriptions.
+   - billetterie : lien public HelloAsso ou AssoConnect, au TARIF NORMAL.
+     Le lien au tarif adhérente ne se met PAS ici (tout le monde pourrait
+     le lire) : le bureau le saisit dans Mon espace > Administration,
+     et seules les adhérentes à jour le voient.
+     Tant que billetterie est vide, le site propose une pré-inscription.
    ========================================================= */
 window.WB_EVENTS = [
   {
@@ -17,6 +22,7 @@ window.WB_EVENTS = [
     lieu: "Taonaba, Les Abymes",
     confirme: false, complet: false,
     places: 20,
+    billetterie: "", // lien HelloAsso ou AssoConnect au tarif normal (à compléter)
     tarifs: { adherente: 15, nonAdherente: 25, inclus: "matériel et collation compris" },
     intervenantes: "Coach en développement personnel",
     accroche: "Posez vos intentions pour l'année, en images, entourée d'autres entrepreneures.",
@@ -40,6 +46,7 @@ window.WB_EVENTS = [
     lieu: "Rooftop L'Escale",
     confirme: false, complet: false,
     places: 40,
+    billetterie: "", // lien HelloAsso ou AssoConnect au tarif normal (à compléter)
     tarifs: { adherente: 25, nonAdherente: 35, inclus: "apéro dînatoire compris" },
     intervenantes: "",
     accroche: "Un talk-show, des tables de kozé et du réseautage au coucher du soleil.",
@@ -62,6 +69,7 @@ window.WB_EVENTS = [
     lieu: "Villa Ti Eden, Saint-François",
     confirme: false, complet: false,
     places: 25,
+    billetterie: "", // lien HelloAsso ou AssoConnect au tarif normal (à compléter)
     tarifs: { adherente: 40, nonAdherente: 55, inclus: "petit-déjeuner et déjeuner compris" },
     intervenantes: "Chaque participante apporte sa pierre à l'édifice",
     accroche: "Une journée d'entraide entre mamans entrepreneures : astuces, outils et réseau.",
@@ -87,6 +95,7 @@ window.WB_EVENTS = [
     lieu: "WTC ou Espace régional du Raizet",
     confirme: false, complet: false,
     places: 150,
+    billetterie: "", // lien HelloAsso ou AssoConnect au tarif normal (à compléter)
     tarifs: { adherente: 30, nonAdherente: 45, inclus: "cocktail dînatoire compris" },
     intervenantes: "",
     accroche: "Le rendez-vous phare de l'année : conférences, table ronde, pitchs et vote du public.",
@@ -111,6 +120,7 @@ window.WB_EVENTS = [
     lieu: "Colin's Business",
     confirme: false, complet: false,
     places: 20,
+    billetterie: "", // lien HelloAsso ou AssoConnect au tarif normal (à compléter)
     tarifs: { adherente: 15, nonAdherente: 25, inclus: "collation et support compris" },
     intervenantes: "",
     accroche: "Un atelier pratique pour gagner du temps avec l'IA, sur un vrai besoin de votre entreprise.",
@@ -135,6 +145,7 @@ window.WB_EVENTS = [
     lieu: "Domaine de Saint-François",
     confirme: false, complet: false,
     places: 30,
+    billetterie: "", // lien HelloAsso ou AssoConnect au tarif normal (à compléter)
     tarifs: { adherente: 45, nonAdherente: 60, inclus: "déjeuner et soins compris, 5 € reversés à l'association Amazone" },
     intervenantes: "",
     accroche: "Octobre Rose : prendre soin de soi, c'est aussi prendre soin de son entreprise.",
@@ -160,6 +171,7 @@ window.WB_EVENTS = [
     lieu: "Taonaba, Les Abymes",
     confirme: false, complet: false,
     places: 30,
+    billetterie: "", // lien HelloAsso ou AssoConnect au tarif normal (à compléter)
     tarifs: { gratuit: true, inclus: "gratuit sous réserve de financement, sinon 10 €" },
     intervenantes: "Avec des conseillères Agefiph et Cap emploi",
     accroche: "Pendant la Semaine européenne pour l'emploi des personnes handicapées.",
@@ -184,6 +196,7 @@ window.WB_EVENTS = [
     lieu: "Gosier ou Petit-Bourg",
     confirme: false, complet: false,
     places: 120,
+    billetterie: "", // lien HelloAsso ou AssoConnect au tarif normal (à compléter)
     tarifs: { adherente: 75, nonAdherente: 95, inclus: "dîner compris · table entreprise de 10 places : 800 €" },
     intervenantes: "",
     accroche: "Tapis rouge, dîner et remise des trophées pour célébrer les entrepreneures de l'année.",
