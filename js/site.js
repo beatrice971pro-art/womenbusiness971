@@ -366,6 +366,7 @@
       rgpd("J'accepte que ces informations soient utilisées pour la sélection des Women Business Awards.") + '<button class="btn" type="submit">Envoyer la proposition</button><p class="form-status" role="status"></p></form>',
     mentions: '<h2 id="modal-title">Mentions légales</h2><p><strong>Éditeur :</strong> association Women Business, association loi 1901' + (C.siret ? " (" + esc(C.siret) + ")" : "") + ", " + esc(C.adresse) + ". Contact : " + esc(C.email) + ".</p>" +
       "<p><strong>Données personnelles :</strong> les informations envoyées par les formulaires servent uniquement à traiter votre demande (inscription, adhésion, contact, partenariat, lettre d'information). Elles ne sont ni vendues ni cédées, et sont conservées le temps nécessaire. Vous pouvez demander leur consultation, leur correction ou leur suppression en écrivant à " + esc(C.email) + ".</p>" +
+      "<p><strong>Espace membres et annuaire :</strong> votre compte est hébergé par l'association. Votre fiche n'apparaît dans l'annuaire des membres qu'avec votre accord explicite, n'est visible que des adhérentes à jour de leur cotisation, et peut être retirée à tout moment depuis Mon espace. Vous pouvez supprimer votre compte vous-même à tout moment.</p>" +
       "<p><strong>Droit à l'image :</strong> des photos et vidéos sont prises pendant les événements pour nos réseaux. Vous pouvez le refuser à l'accueil de chaque événement.</p><p><strong>Cookies :</strong> ce site n'utilise aucun cookie de suivi.</p>"
   };
 

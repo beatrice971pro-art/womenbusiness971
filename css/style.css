@@ -812,3 +812,16 @@ body.sombre .ticket-opt.member { background: #4a1f2e; }
 }
 .offer-foot:empty { display: none; }
 .ticket-opt, .ticket-opt p { text-align: left; }
+
+/* Annuaire et documents */
+.annuaire-fiche { border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 6px 0 0; display: grid; gap: 14px; }
+.annuaire-fiche legend { font: 600 1rem var(--serif); color: var(--plum); padding: 0 6px; }
+.annuaire-search { display: block; margin-bottom: 18px; }
+.annuaire-search input { width: 100%; max-width: 420px; }
+.doc { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; }
+.doc h3 { font-size: 1.1rem; margin: .4em 0 .3em; }
+.doc p { color: var(--muted); font-size: .93rem; margin: 0 0 .6em; }
+.doc-cat { align-self: flex-start; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--berry); background: var(--sand); padding: .25em .7em; border-radius: 999px; }
+.docs-list { display: grid; gap: 12px; }
+.doc .offer-foot a { font-weight: 600; color: var(--berry); }
+.form [hidden] { display: none !important; }

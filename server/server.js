@@ -64,7 +64,24 @@ db.exec(`
     evenement TEXT PRIMARY KEY,
     lien TEXT NOT NULL DEFAULT '', code TEXT NOT NULL DEFAULT ''
   );
+  -- Documents partagés par le bureau : supports et replays (adhérentes),
+  -- kit de communication (partenaires), bilan et convention (un partenaire)
+  CREATE TABLE IF NOT EXISTS documents (
+    id INTEGER PRIMARY KEY,
+    destinataires TEXT NOT NULL CHECK (destinataires IN ('adherentes','partenaires','partenaire')),
+    partenaire_id INTEGER REFERENCES partenaires(id) ON DELETE CASCADE,
+    categorie TEXT NOT NULL DEFAULT 'autre',
+    titre TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+    lien TEXT NOT NULL, evenement TEXT NOT NULL DEFAULT '',
+    cree_le TEXT NOT NULL DEFAULT (datetime('now'))
+  );
 `);
+/* Fiche annuaire des adhérentes (ajoutée après coup : on complète les bases existantes) */
+const colonnes = db.prepare("PRAGMA table_info(utilisateurs)").all().map((c) => c.name);
+[["annuaire", "INTEGER NOT NULL DEFAULT 0"], ["activite", "TEXT NOT NULL DEFAULT ''"], ["presentation", "TEXT NOT NULL DEFAULT ''"],
+ ["ville", "TEXT NOT NULL DEFAULT ''"], ["site", "TEXT NOT NULL DEFAULT ''"], ["instagram", "TEXT NOT NULL DEFAULT ''"], ["annuaire_le", "TEXT"]]
+  .forEach(([nom, type]) => { if (colonnes.indexOf(nom) < 0) db.exec("ALTER TABLE utilisateurs ADD COLUMN " + nom + " " + type); });
+const CATEGORIES = ["support", "replay", "kit", "bilan", "convention", "autre"];
 
 /* ---------- Mots de passe (scrypt) ---------- */
 const hashMdp = (mdp) => {
@@ -163,7 +180,8 @@ setInterval(() => { const lim = Date.now() - 15 * 6e4; essais.forEach((e, ip) =>
 const profil = (u) => {
   if (!u) return null;
   const p = { id: u.id, email: u.email, role: u.role, prenom: u.prenom, nom: u.nom, telephone: u.telephone, entreprise: u.entreprise,
-    adhesion: u.adhesion, formule: u.formule, adhesionAnnee: u.adhesion_annee, adhesionActive: adhesionActive(u) };
+    adhesion: u.adhesion, formule: u.formule, adhesionAnnee: u.adhesion_annee, adhesionActive: adhesionActive(u),
+    annuaire: !!u.annuaire, activite: u.activite, presentation: u.presentation, ville: u.ville, site: u.site, instagram: u.instagram };
   if (u.role === "partenaire") p.partenaire = db.prepare("SELECT * FROM partenaires WHERE utilisateur_id = ?").get(u.id) || null;
   return p;
 };
@@ -229,8 +247,16 @@ route("PUT", "/api/moi", (req, b, u) => {
   if (!emailOk(email)) throw new Erreur(400, "Adresse e-mail invalide.");
   const autre = db.prepare("SELECT id FROM utilisateurs WHERE email = ? AND id <> ?").get(email, u.id);
   if (autre) throw new Erreur(409, "Cette adresse est déjà utilisée.");
+  const liensFiche = u.role === "adherente" && b.annuaire !== undefined ? [url(b.site), url(b.instagram)] : null; // vérifiés avant d'écrire quoi que ce soit
+  if (b.mdp && String(b.mdp).length < 8) throw new Erreur(400, "Le mot de passe doit faire au moins 8 caractères.");
   db.prepare("UPDATE utilisateurs SET prenom = ?, nom = ?, email = ?, telephone = ?, entreprise = ? WHERE id = ?")
     .run(txt(b.prenom, 80), txt(b.nom, 80), email, txt(b.telephone, 30), txt(b.entreprise, 120), u.id);
+  /* Fiche annuaire : publiée seulement avec le consentement explicite de l'adhérente */
+  if (liensFiche) {
+    const consent = b.annuaire === true ? 1 : 0;
+    db.prepare("UPDATE utilisateurs SET activite = ?, presentation = ?, ville = ?, site = ?, instagram = ?, annuaire_le = CASE WHEN ? = 1 AND annuaire = 0 THEN datetime('now') WHEN ? = 0 THEN NULL ELSE annuaire_le END, annuaire = ? WHERE id = ?")
+      .run(txt(b.activite, 80), txt(b.presentation, 600), txt(b.ville, 80), liensFiche[0], liensFiche[1], consent, consent, consent, u.id);
+  }
   if (b.mdp) {
     if (String(b.mdp).length < 8) throw new Erreur(400, "Le mot de passe doit faire au moins 8 caractères.");
     db.prepare("UPDATE utilisateurs SET mdp = ? WHERE id = ?").run(hashMdp(String(b.mdp)), u.id);
@@ -316,7 +342,7 @@ route("DELETE", "/api/offres/:id", (req, b, u, res, p) => {
 route("GET", "/api/admin", (req, b, u) => {
   exiger(u, "admin");
   return {
-    utilisateurs: db.prepare("SELECT id, email, role, prenom, nom, telephone, entreprise, adhesion, formule, adhesion_annee AS adhesionAnnee, cree_le AS creeLe FROM utilisateurs ORDER BY cree_le DESC").all(),
+    utilisateurs: db.prepare("SELECT id, email, role, prenom, nom, telephone, entreprise, adhesion, formule, adhesion_annee AS adhesionAnnee, annuaire, cree_le AS creeLe FROM utilisateurs ORDER BY cree_le DESC").all(),
     partenaires: db.prepare("SELECT p.*, u.email FROM partenaires p LEFT JOIN utilisateurs u ON u.id = p.utilisateur_id ORDER BY p.nom").all()
       .map((p) => Object.assign(p, { offres: offresDe(p.id, true) })),
     billetterie: db.prepare("SELECT * FROM billetterie").all()
@@ -343,6 +369,57 @@ route("PUT", "/api/admin/billetterie", (req, b, u) => {
   if (!/^[a-z0-9-]+$/.test(ev)) throw new Erreur(400, "Événement inconnu.");
   db.prepare("INSERT INTO billetterie (evenement, lien, code) VALUES (?, ?, ?) ON CONFLICT(evenement) DO UPDATE SET lien = excluded.lien, code = excluded.code")
     .run(ev, url(b.lien), txt(b.code, 60));
+  return { ok: true };
+});
+
+/* Annuaire des adhérentes : seulement celles qui y ont consenti, visible des adhérentes à jour */
+route("GET", "/api/annuaire", (req, b, u) => {
+  exiger(u);
+  if (!adhesionActive(u)) return { acces: false, membres: [] };
+  return { acces: true, membres: db.prepare("SELECT id, prenom, nom, email, entreprise, activite, presentation, ville, site, instagram FROM utilisateurs WHERE role = 'adherente' AND annuaire = 1 AND adhesion = 'active' AND (adhesion_annee IS NULL OR adhesion_annee >= ?) ORDER BY prenom, nom").all(new Date().getFullYear()) };
+});
+
+/* Documents : chaque profil ne reçoit que les siens */
+route("GET", "/api/documents", (req, b, u) => {
+  exiger(u);
+  if (u.role === "admin") return { documents: db.prepare("SELECT d.*, p.nom AS partenaire_nom FROM documents d LEFT JOIN partenaires p ON p.id = d.partenaire_id ORDER BY d.cree_le DESC").all() };
+  if (u.role === "partenaire") {
+    const p = db.prepare("SELECT id FROM partenaires WHERE utilisateur_id = ?").get(u.id);
+    return { documents: db.prepare("SELECT * FROM documents WHERE destinataires = 'partenaires' OR (destinataires = 'partenaire' AND partenaire_id = ?) ORDER BY cree_le DESC").all(p ? p.id : -1) };
+  }
+  if (!adhesionActive(u)) return { documents: [] };
+  return { documents: db.prepare("SELECT * FROM documents WHERE destinataires = 'adherentes' ORDER BY cree_le DESC").all() };
+});
+const champsDocument = (b) => {
+  const d = { destinataires: b.destinataires, partenaire_id: null, categorie: CATEGORIES.indexOf(b.categorie) > -1 ? b.categorie : "autre",
+    titre: txt(b.titre, 150), description: txt(b.description, 600), lien: url(b.lien), evenement: txt(b.evenement, 60) };
+  if (["adherentes", "partenaires", "partenaire"].indexOf(d.destinataires) < 0) throw new Erreur(400, "Choisissez à qui s'adresse le document.");
+  if (d.destinataires === "partenaire") {
+    d.partenaire_id = Number(b.partenaire_id) || null;
+    if (!d.partenaire_id || !db.prepare("SELECT id FROM partenaires WHERE id = ?").get(d.partenaire_id)) throw new Erreur(400, "Choisissez le partenaire concerné.");
+  }
+  if (!d.titre) throw new Erreur(400, "Donnez un titre au document.");
+  if (!d.lien) throw new Erreur(400, "Indiquez le lien du document (Google Drive, YouTube, Dropbox…).");
+  return d;
+};
+route("POST", "/api/admin/documents", (req, b, u) => {
+  exiger(u, "admin");
+  const d = champsDocument(b);
+  const r = db.prepare("INSERT INTO documents (destinataires, partenaire_id, categorie, titre, description, lien, evenement) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(d.destinataires, d.partenaire_id, d.categorie, d.titre, d.description, d.lien, d.evenement);
+  return { document: db.prepare("SELECT * FROM documents WHERE id = ?").get(r.lastInsertRowid) };
+});
+route("PUT", "/api/admin/documents/:id", (req, b, u, res, p) => {
+  exiger(u, "admin");
+  const d = champsDocument(b);
+  const r = db.prepare("UPDATE documents SET destinataires = ?, partenaire_id = ?, categorie = ?, titre = ?, description = ?, lien = ?, evenement = ? WHERE id = ?")
+    .run(d.destinataires, d.partenaire_id, d.categorie, d.titre, d.description, d.lien, d.evenement, Number(p.id));
+  if (!r.changes) throw new Erreur(404, "Document introuvable.");
+  return { ok: true };
+});
+route("DELETE", "/api/admin/documents/:id", (req, b, u, res, p) => {
+  exiger(u, "admin");
+  db.prepare("DELETE FROM documents WHERE id = ?").run(Number(p.id));
   return { ok: true };
 });
 
