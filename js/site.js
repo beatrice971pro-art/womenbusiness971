@@ -85,7 +85,21 @@
     if (!next) { el.innerHTML = '<span class="tag">Saison 2028</span><h3>Le nouveau programme arrive bientôt</h3><p class="meta">Inscrivez-vous à la lettre pour être prévenue.</p>'; return; }
     el.innerHTML = '<span class="tag">Prochain rendez-vous</span><h3>' + esc(next.titre) + '</h3><p class="meta">' + esc(fmtLong(next.start)) + " · " + fmtHeure(next.start) + "<br>" + esc(next.lieu) + (next.confirme ? "" : " (à confirmer)") + "</p>" +
       '<div class="countdown"><div><b data-u="j">0</b><span>jours</span></div><div><b data-u="h">0</b><span>heures</span></div><div><b data-u="m">0</b><span>min</span></div><div><b data-u="s">0</b><span>sec</span></div></div>' +
-      '<button class="btn btn-gold" data-event="' + next.id + '">Découvrir et s\'inscrire</button>';
+      '<div class="next-actions">' + (next.billetterie ?
+        '<a class="btn btn-gold" href="' + esc(next.billetterie) + '" target="_blank" rel="noopener">Prendre mon billet · ' + (next.tarifs.gratuit ? "Gratuit" : next.tarifs.nonAdherente + " €") + '</a><button class="btn btn-ghost light btn-small" data-event="' + next.id + '">Le programme</button>' :
+        '<button class="btn btn-gold" data-event="' + next.id + '">Découvrir et s\'inscrire</button>') + "</div>" +
+      (next.tarifs.gratuit ? "" : '<p class="next-member" data-next-member></p>');
+    var member = $("[data-next-member]", el);
+    if (member && window.WB_API) {
+      var majMember = function (u) {
+        member.innerHTML = !u ? 'Adhérente ? <button class="linkish" data-member-login="' + next.id + '">Connectez-vous</button> pour le tarif préférentiel à ' + next.tarifs.adherente + "&nbsp;€." :
+          u.adhesionActive ? 'Votre tarif adhérente : <button class="linkish" data-event="' + next.id + '">' + next.tarifs.adherente + " € →</button>" :
+          'Tarif adhérente : ' + next.tarifs.adherente + ' €. <a href="adherer.html">Adhérer</a>';
+      };
+      majMember(null);
+      window.WB_API.surChangement(majMember);
+      window.WB_API.charge.then(majMember);
+    }
     var timer, tick = function () {
       var ms = Math.max(0, next.start - now());
       var v = { j: Math.floor(ms / 864e5), h: Math.floor(ms / 36e5) % 24, m: Math.floor(ms / 6e4) % 60, s: Math.floor(ms / 1e3) % 60 };
@@ -148,6 +162,14 @@
         $("#demande").scrollIntoView({ behavior: "smooth" });
       });
     });
+    /* Logos des partenaires publiés par le bureau */
+    if (window.WB_API) window.WB_API.pret.then(function () { return window.WB_API.partenairesPublics(); }).then(function (list) {
+      if (!list || !list.length) return;
+      fill(".logos", list.map(function (p) {
+        var inner = p.logo ? '<img src="' + esc(p.logo) + '" alt="' + esc(p.nom) + '">' : "<b>" + esc(p.nom) + "</b>" + (p.categorie ? "<small>" + esc(p.categorie) + "</small>" : "");
+        return p.site ? '<a class="logo-tile" href="' + esc(p.site) + '" target="_blank" rel="noopener">' + inner + "</a>" : '<span class="logo-tile">' + inner + "</span>";
+      }).join(""));
+    }, function () {});
   };
 
   pages.adherer = function () {
@@ -287,18 +309,52 @@
       '<div class="callout"><strong>Vous repartez avec :</strong> ' + esc(e.offert) + "</div>" +
       '<div class="m-actions"><button class="btn btn-ghost btn-small" data-ics="' + e.id + '">＋ Ajouter à mon agenda</button><button class="btn btn-ghost btn-small" data-share="' + e.id + '">Partager</button></div>' +
       (closed ? '<p class="callout" style="margin-top:20px">' + (past ? "Cet événement est terminé. Merci à toutes les participantes !" : "Complet ! Écrivez-nous pour être sur liste d'attente.") + "</p>" :
-      '<form class="card form m-form" data-form="inscription" novalidate><input type="hidden" name="evenement" value="' + esc(e.titre + " · " + fmtLong(e.start)) + '"><h3>Je m\'inscris</h3>' +
+      '<section class="ticket"><h3>Billetterie</h3><div class="ticket-row">' +
+        '<div class="ticket-opt"><span>' + (e.tarifs.gratuit ? "Entrée" : "Tarif normal") + "</span><b>" + (e.tarifs.gratuit ? "Gratuit" : e.tarifs.nonAdherente + " €") + "</b>" +
+          (e.billetterie ? '<a class="btn" href="' + esc(e.billetterie) + '" target="_blank" rel="noopener">' + (e.tarifs.gratuit ? "Réserver ma place" : "Acheter mon billet") + "</a>" : '<p class="small-muted">Billetterie en ligne bientôt ouverte : pré-inscrivez-vous ci-dessous.</p>') + "</div>" +
+        (e.tarifs.gratuit ? "" : '<div class="ticket-opt member"><span>Tarif adhérente</span><b>' + e.tarifs.adherente + ' €</b><div data-member-ticket="' + e.id + '"></div></div>') +
+      "</div></section>" +
+      (e.billetterie ? "" : '<form class="card form m-form" data-form="inscription" novalidate><input type="hidden" name="evenement" value="' + esc(e.titre + " · " + fmtLong(e.start)) + '"><h3>Je m\'inscris</h3>' +
         '<div class="row2"><label>Prénom<input name="prenom" required autocomplete="given-name"></label><label>Nom<input name="nom" required autocomplete="family-name"></label></div>' +
         '<div class="row2"><label>E-mail<input type="email" name="email" required autocomplete="email"></label><label>Téléphone<input type="tel" name="telephone" autocomplete="tel"></label></div>' +
         '<div class="row2"><label>Tarif<select name="tarif">' + tarifOptions + '</select></label><label>Entreprise<input name="entreprise"></label></div>' +
         '<label>Un besoin particulier (accessibilité, alimentation…) ?<input name="besoins"></label>' +
         rgpd("J'accepte que mes données soient utilisées uniquement pour traiter cette inscription. Des photos sont prises pendant l'événement : je peux le refuser sur place.") +
         '<button class="btn" type="submit">Valider mon inscription</button><p class="form-status" role="status"></p>' +
-        '<p class="small-muted" style="margin:0">Votre place est confirmée par e-mail avec les modalités de paiement. Pas encore adhérente ? <a href="adherer.html">Adhérez</a> pour profiter du tarif réduit.</p></form>');
+        '<p class="small-muted" style="margin:0">Votre place est confirmée par e-mail avec les modalités de paiement. Pas encore adhérente ? <a href="adherer.html">Adhérez</a> pour profiter du tarif réduit.</p></form>'));
   };
+
+  /* Tarif adhérente : visible seulement une fois connectée avec une adhésion à jour */
+  var API = window.WB_API;
+  var memberTicket = function (e, box) {
+    if (!box || !API) return;
+    var u = API.utilisateur();
+    var loginBtn = function (txt) { return '<button class="btn btn-gold" data-member-login="' + e.id + '">' + txt + "</button>"; };
+    if (!u) { box.innerHTML = loginBtn("Me connecter") + '<p class="small-muted">Vous êtes adhérente ? Connectez-vous pour profiter du tarif préférentiel.</p>'; return; }
+    if (!u.adhesionActive) {
+      box.innerHTML = u.role === "partenaire" ? '<p class="small-muted">Réservé aux adhérentes de l\'association.</p>' :
+        u.adhesion === "demande" ? '<p class="small-muted">Votre demande d\'adhésion est en cours de validation : le tarif adhérente s\'affichera ici dès qu\'elle sera active.</p>' :
+        '<a class="btn btn-gold" href="adherer.html">Adhérer</a><p class="small-muted">Adhérez pour profiter de ce tarif sur tous nos événements.</p>';
+      return;
+    }
+    box.innerHTML = '<p class="small-muted">Chargement…</p>';
+    API.billetterie().then(function (liens) {
+      var l = liens[e.id];
+      box.innerHTML = l ? '<a class="btn btn-gold" href="' + esc(l.lien) + '" target="_blank" rel="noopener">Acheter au tarif adhérente</a>' + (l.code ? '<p class="small-muted">Code à saisir sur la billetterie : <code class="code">' + esc(l.code) + "</code></p>" : "") :
+        '<p class="small-muted">Bonjour ' + esc(u.prenom) + ' ! Le lien au tarif adhérente sera disponible ici dès l\'ouverture de la billetterie.</p>';
+    }, function () { box.innerHTML = '<p class="small-muted">Impossible de charger votre tarif. Réessayez dans un instant.</p>'; });
+  };
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-member-login]"); if (!b || !window.WB.openAccount) return;
+    var id = b.dataset.memberLogin;
+    window.WB.openAccount("connexion", { intro: "Connectez-vous pour voir votre tarif adhérente.", apres: function () { openEvent(id); } });
+  });
+
   var openEvent = function (id) {
     var e = findEvent(id); if (!e) return;
     openModal(eventHtml(e));
+    var box = $("[data-member-ticket]", modalContent);
+    if (box && API) API.charge.then(function () { memberTicket(e, box); });
     if (PAGE === "agenda") history.replaceState(null, "", "#evenement-" + id);
   };
 
