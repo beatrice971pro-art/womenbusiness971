@@ -101,3 +101,8 @@ sudo crontab -e
 - **Tarif normal** : collez le lien public de l'événement dans `js/events.js` (champ `billetterie`). Il apparaît sur l'accueil et dans la fiche de l'événement.
 - **Tarif adhérente** : créez un tarif réservé (ou un code promo) sur HelloAsso / AssoConnect, puis collez son lien dans *Mon espace › Billetterie adhérente*. Seules les adhérentes connectées et à jour le voient.
 - Les adhésions sont activées à la main par le bureau dans *Mon espace › Adhésions*, à réception de la cotisation.
+
+## Documents et annuaire
+
+- **Documents** (supports et replays pour les adhérentes ; kit de communication, bilans de visibilité et conventions pour les partenaires) : le bureau les dépose sur Google Drive, YouTube (vidéo « non répertoriée ») ou Dropbox, puis colle le lien dans *Mon espace › Documents*. Le site ne stocke pas les fichiers, seulement les liens : chaque lien n'est montré qu'aux personnes concernées.
+- **Annuaire des membres** : une adhérente n'y apparaît que si elle coche la case de consentement dans *Mon espace › Ma fiche* ; elle peut la décocher à tout moment. L'annuaire n'est visible que des adhérentes à jour. Le téléphone n'y est jamais affiché.

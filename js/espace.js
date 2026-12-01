@@ -37,7 +37,7 @@
     $("#espace-titre").innerHTML = user ? "Bonjour <em>" + esc(user.prenom || "") + "</em>" : "Mon <em>espace</em>";
     $("#espace-intro").textContent = !user ? "Connectez-vous pour retrouver vos tarifs, les offres de nos partenaires ou gérer votre fiche partenaire." :
       user.role === "partenaire" ? "Gérez votre fiche et vos offres réservées aux adhérentes Women Business." :
-      user.role === "admin" ? "Validez les adhésions et les partenaires, gérez les offres de l'association et les liens de billetterie." :
+      user.role === "admin" ? "Validez les adhésions et les partenaires, partagez les documents (supports, replays, kit, bilans, conventions), gérez les offres et la billetterie adhérente." :
       "Vos tarifs préférentiels, les offres de nos partenaires et de l'association.";
     $("#espace-actions").innerHTML = user ? '<button class="btn btn-ghost btn-small" data-logout>Se déconnecter</button>' + (API.mode === "demo" ? '<button class="btn btn-ghost btn-small" data-switch>Changer de profil (démo)</button>' : "") :
       '<button class="btn" data-open-account="connexion">Se connecter</button><button class="btn btn-ghost" data-open-account="creer">Créer mon compte</button>';
@@ -47,9 +47,9 @@
   /* ---------------- Onglets ---------------- */
   var definirOnglets = function () {
     if (!user) return [];
-    if (user.role === "partenaire") return [["fiche", "Ma fiche"], ["offres", "Mes offres"], ["reseau", "Le réseau"], ["infos", "Mon compte"]];
-    if (user.role === "admin") return [["membres", "Adhésions"], ["partenaires", "Partenaires"], ["asso", "Offres de l'association"], ["billets", "Billetterie adhérente"], ["reseau", "Vue adhérente"], ["infos", "Mon compte"]];
-    return [["accueil", "Mon adhésion"], ["reseau", "Offres et partenaires"], ["billets", "Mes tarifs événements"], ["infos", "Mon compte"]];
+    if (user.role === "partenaire") return [["fiche", "Ma fiche"], ["offres", "Mes offres"], ["docs", "Kit, bilans, convention"], ["reseau", "Le réseau"], ["infos", "Mon compte"]];
+    if (user.role === "admin") return [["membres", "Adhésions"], ["partenaires", "Partenaires"], ["docs", "Documents"], ["asso", "Offres de l'association"], ["billets", "Billetterie adhérente"], ["reseau", "Vue adhérente"], ["infos", "Mon compte"]];
+    return [["accueil", "Mon adhésion"], ["reseau", "Offres et partenaires"], ["annuaire", "Annuaire des membres"], ["docs", "Supports et replays"], ["billets", "Mes tarifs événements"], ["infos", "Ma fiche"]];
   };
   var afficher = function (id) {
     onglet = id;
@@ -137,12 +137,89 @@
     }, erreur());
   };
 
-  /* Mon compte (tout le monde) */
+  /* Annuaire des membres (adhérentes à jour qui ont accepté d'y figurer) */
+  VUES.annuaire = function () {
+    API.annuaire().then(function (d) {
+      if (!d.acces) { contenu.innerHTML = '<div class="locked"><h2>Réservé aux adhérentes</h2><p>L\'annuaire des membres et de leurs entreprises est accessible aux adhérentes à jour de leur cotisation.</p></div>'; return; }
+      var moi = d.membres.some(function (m) { return m.id === user.id; });
+      contenu.innerHTML = '<div class="status-line">' + (moi ? "Votre fiche figure dans l'annuaire. " : "Vous n'apparaissez pas dans l'annuaire. ") +
+          '<button class="linkish" data-onglet-aller="infos">' + (moi ? "Modifier ma fiche" : "Y figurer") + "</button></div>" +
+        '<label class="search annuaire-search"><span class="sr-only">Rechercher une membre</span><input type="search" id="annuaire-q" placeholder="Rechercher : nom, activité, ville…"></label>' +
+        '<div class="partners" id="annuaire-liste"></div>';
+      var rendre = function (q) {
+        var n = function (s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); };
+        var liste = d.membres.filter(function (m) { return !q || n([m.prenom, m.nom, m.entreprise, m.activite, m.ville, m.presentation].join(" ")).indexOf(n(q)) > -1; });
+        $("#annuaire-liste").innerHTML = liste.length ? liste.map(function (m) {
+          var liens = ['<a href="mailto:' + esc(m.email) + '">Écrire</a>'];
+          if (m.site) liens.push('<a href="' + esc(m.site) + '" target="_blank" rel="noopener">Site</a>');
+          if (m.instagram) liens.push('<a href="' + esc(m.instagram) + '" target="_blank" rel="noopener">Instagram</a>');
+          return '<article class="partner"><div class="partner-logo"><span>' + esc((m.prenom || "?").charAt(0) + (m.nom || "").charAt(0)) + "</span></div><div><h3>" + esc(m.prenom + " " + m.nom) + "</h3>" +
+            '<p class="offer-by">' + esc([m.entreprise, m.activite].filter(Boolean).join(" · ") || "Membre Women Business") + "</p>" +
+            (m.presentation ? "<p>" + esc(m.presentation) + "</p>" : "") + (m.ville ? '<p class="small-muted">' + esc(m.ville) + "</p>" : "") +
+            '<p class="partner-links">' + liens.join(" · ") + "</p></div></article>";
+        }).join("") : vide(q ? "Aucune membre ne correspond à votre recherche." : "Aucune fiche publiée pour le moment.");
+      };
+      rendre("");
+      $("#annuaire-q").addEventListener("input", function (e) { rendre(e.target.value.trim()); });
+    }, erreur());
+  };
+
+  /* Documents : supports et replays (adhérentes), kit, bilans et convention (partenaires), gestion (bureau) */
+  var CATS = { support: "Support d'atelier", replay: "Replay", kit: "Kit de communication", bilan: "Bilan de visibilité", convention: "Convention", autre: "Document" };
+  var carteDoc = function (d, admin) {
+    var pour = d.destinataires === "adherentes" ? "Adhérentes" : d.destinataires === "partenaires" ? "Tous les partenaires" : "Partenaire : " + (d.partenaire_nom || "?");
+    return '<article class="doc"><span class="doc-cat">' + esc(CATS[d.categorie] || "Document") + "</span><h3>" + esc(d.titre) + "</h3>" +
+      (d.description ? "<p>" + esc(d.description) + "</p>" : "") +
+      '<div class="offer-foot"><a href="' + esc(d.lien) + '" target="_blank" rel="noopener">Ouvrir →</a>' + (admin ? "<span>" + esc(pour) + "</span>" : "") + "</div>" +
+      (admin ? '<div class="offer-admin-bar"><button class="linkish" data-doc-modif="' + d.id + '">Modifier</button><button class="link-danger" data-doc-suppr="' + d.id + '">Supprimer</button></div>' : "") + "</article>";
+  };
+  VUES.docs = function () {
+    if (user.role === "admin") return VUES.docsAdmin();
+    if (user.role === "adherente" && !user.adhesionActive) { contenu.innerHTML = '<div class="locked"><h2>Réservé aux adhérentes</h2><p>Les supports et replays de nos ateliers sont accessibles aux adhérentes à jour de leur cotisation.</p></div>'; return; }
+    API.documents().then(function (docs) {
+      var ordre = user.role === "partenaire" ? ["convention", "bilan", "kit", "autre"] : ["support", "replay", "autre"];
+      var html = ordre.map(function (c) {
+        var l = docs.filter(function (d) { return (d.categorie === c) || (c === "autre" && ordre.indexOf(d.categorie) < 0); });
+        return l.length ? '<div class="espace-block"><h2>' + esc(c === "kit" ? "Kit de communication" : c === "bilan" ? "Bilans de visibilité" : c === "convention" ? "Ma convention" : c === "support" ? "Supports des ateliers" : c === "replay" ? "Replays" : "Autres documents") + '</h2><div class="offers">' + l.map(function (d) { return carteDoc(d); }).join("") + "</div></div>" : "";
+      }).join("");
+      contenu.innerHTML = html || vide(user.role === "partenaire" ? "Le bureau déposera ici votre kit de communication, vos bilans de visibilité et votre convention." : "Les supports et replays des prochains ateliers seront déposés ici.");
+    }, erreur());
+  };
+  var formDoc = function (d, partenaires) {
+    d = d || { destinataires: "adherentes", categorie: "support" };
+    var opt = function (v, t, cur) { return '<option value="' + v + '"' + (v === cur ? " selected" : "") + ">" + t + "</option>"; };
+    return '<form class="card form" data-esp="doc" data-id="' + (d.id || "") + '" novalidate><h3>' + (d.id ? "Modifier le document" : "Partager un document") + "</h3>" +
+      '<div class="row2"><label>Pour<select name="destinataires" data-doc-pour>' + opt("adherentes", "Les adhérentes", d.destinataires) + opt("partenaires", "Tous les partenaires", d.destinataires) + opt("partenaire", "Un partenaire en particulier", d.destinataires) + "</select></label>" +
+      '<label>Type<select name="categorie">' + Object.keys(CATS).map(function (k) { return opt(k, CATS[k], d.categorie); }).join("") + "</select></label></div>" +
+      '<label data-doc-partenaire' + (d.destinataires === "partenaire" ? "" : " hidden") + '>Partenaire<select name="partenaire_id">' + partenaires.map(function (p) { return opt(String(p.id), esc(p.nom || "Sans nom"), String(d.partenaire_id)); }).join("") + "</select></label>" +
+      '<label>Titre<input name="titre" required maxlength="150" value="' + esc(d.titre || "") + '"></label>' +
+      '<label>Lien (Google Drive, YouTube non répertorié, Dropbox…)<input type="url" name="lien" required placeholder="https://" value="' + esc(d.lien || "") + '"></label>' +
+      '<label>Description (facultatif)<textarea name="description" rows="2" maxlength="600">' + esc(d.description || "") + "</textarea></label>" +
+      '<p class="small-muted">Pensez à régler le partage du fichier sur « toute personne disposant du lien » : seules les personnes concernées voient ce lien sur le site.</p>' +
+      '<div class="form-actions"><button class="btn" type="submit">' + (d.id ? "Enregistrer" : "Partager") + "</button>" + (d.id ? '<button class="btn btn-ghost" type="button" data-doc-annuler>Annuler</button>' : "") + '</div><p class="form-status" role="status"></p></form>';
+  };
+  VUES.docsAdmin = function () {
+    Promise.all([API.documents(), API.admin()]).then(function (r) {
+      var docs = r[0], partenaires = r[1].partenaires;
+      contenu._docs = {}; docs.forEach(function (d) { contenu._docs[d.id] = d; });
+      contenu._partenaires = partenaires;
+      contenu.innerHTML = '<div class="split offers-admin"><div>' + formDoc(null, partenaires) + '</div><div><h2>Documents partagés</h2>' +
+        (docs.length ? '<div class="docs-list">' + docs.map(function (d) { return carteDoc(d, true); }).join("") + "</div>" : vide("Aucun document partagé pour le moment.")) + "</div></div>";
+    }, erreur());
+  };
+
+  /* Mon compte (tout le monde) — et fiche annuaire pour les adhérentes */
   VUES.infos = function () {
+    var adh = user.role === "adherente";
     contenu.innerHTML = '<form class="card form narrow-form" data-esp="profil" novalidate><h3>Mes informations</h3>' +
       '<div class="row2"><label>Prénom<input name="prenom" required value="' + esc(user.prenom) + '"></label><label>Nom<input name="nom" required value="' + esc(user.nom) + '"></label></div>' +
       '<div class="row2"><label>E-mail<input type="email" name="email" required value="' + esc(user.email) + '"></label><label>Téléphone<input type="tel" name="telephone" value="' + esc(user.telephone || "") + '"></label></div>' +
       '<label>Entreprise ou projet<input name="entreprise" value="' + esc(user.entreprise || "") + '"></label>' +
+      (adh ? '<fieldset class="annuaire-fiche"><legend>Ma fiche dans l\'annuaire des membres</legend>' +
+        '<div class="row2"><label>Activité<input name="activite" maxlength="80" placeholder="ex. Cosmétiques naturels" value="' + esc(user.activite || "") + '"></label><label>Ville<input name="ville" maxlength="80" value="' + esc(user.ville || "") + '"></label></div>' +
+        '<label>Présentation<textarea name="presentation" rows="3" maxlength="600" placeholder="Votre activité, ce que vous proposez, ce que vous cherchez…">' + esc(user.presentation || "") + "</textarea></label>" +
+        '<div class="row2"><label>Site internet<input type="url" name="site" placeholder="https://" value="' + esc(user.site || "") + '"></label><label>Instagram<input type="url" name="instagram" placeholder="https://www.instagram.com/…" value="' + esc(user.instagram || "") + '"></label></div>' +
+        '<label class="check"><input type="checkbox" name="annuaire"' + (user.annuaire ? " checked" : "") + "> J'accepte que ma fiche (nom, prénom, e-mail, entreprise, activité, ville, présentation et liens) soit visible par les autres adhérentes à jour de leur cotisation. Je peux retirer ma fiche à tout moment en décochant cette case. Mon téléphone n'est jamais affiché.</label></fieldset>" : "") +
       (API.mode === "serveur" ? '<label>Nouveau mot de passe (laisser vide pour le garder)<input type="password" name="mdp" minlength="8" autocomplete="new-password"></label>' : "") +
       '<button class="btn" type="submit">Enregistrer</button><p class="form-status" role="status"></p></form>' +
       '<div class="danger-zone"><p>Supprimer mon compte efface définitivement mes informations' + (user.role === "partenaire" ? ", ma fiche et mes offres" : "") + '.</p><button class="link-danger" data-delete>Supprimer mon compte</button></div>';
@@ -196,10 +273,11 @@
       var membres = d.utilisateurs.filter(function (u) { return u.role === "adherente"; });
       var demandes = membres.filter(function (u) { return u.adhesion === "demande"; }).length;
       contenu.innerHTML = '<p class="status-line">' + membres.length + " compte" + (membres.length > 1 ? "s" : "") + " adhérente · <b>" + demandes + " demande" + (demandes > 1 ? "s" : "") + " à valider</b>. Activez l'adhésion dès que la cotisation est reçue (HelloAsso, AssoConnect, espèces…).</p>" +
-        '<div class="table-wrap"><table class="admin-table"><thead><tr><th>Nom</th><th>Contact</th><th>Formule</th><th>Adhésion</th></tr></thead><tbody>' +
+        '<div class="table-wrap"><table class="admin-table"><thead><tr><th>Nom</th><th>Contact</th><th>Formule</th><th>Annuaire</th><th>Adhésion</th></tr></thead><tbody>' +
         membres.map(function (u) {
           return "<tr><td><b>" + esc(u.prenom + " " + u.nom) + "</b>" + (u.entreprise ? "<br><small>" + esc(u.entreprise) + "</small>" : "") + "</td>" +
             '<td><a href="mailto:' + esc(u.email) + '">' + esc(u.email) + "</a>" + (u.telephone ? "<br><small>" + esc(u.telephone) + "</small>" : "") + "</td><td>" + esc(u.formule || "—") + "</td>" +
+            "<td>" + (u.annuaire ? "Oui" : '<small>Non</small>') + "</td>" +
             '<td><select data-adhesion="' + u.id + '" aria-label="Adhésion de ' + esc(u.prenom) + '">' +
               [["non", "Non adhérente"], ["demande", "Demande en cours"], ["active", "Active " + new Date().getFullYear()]].map(function (o) { return '<option value="' + o[0] + '"' + (u.adhesion === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") +
             "</select></td></tr>";
@@ -245,7 +323,11 @@
     if (!valide(f)) return;
     var st = $(".form-status", f), btn = $("button[type=submit]", f), d = donnees(f), type = f.dataset.esp, p;
     btn.disabled = true; st.className = "form-status"; st.textContent = "Enregistrement…";
-    if (type === "profil") p = API.majProfil(d).then(function (u) { majUser(u); return "Informations enregistrées."; });
+    if (type === "profil") {
+      if (user.role === "adherente") d.annuaire = !!f.querySelector("[name=annuaire]").checked;
+      p = API.majProfil(d).then(function (u) { majUser(u); return u.annuaire && user.role === "adherente" ? "Enregistré. Votre fiche est visible dans l'annuaire." : "Informations enregistrées."; });
+    }
+    if (type === "doc") p = (f.dataset.id ? API.majDocument(Number(f.dataset.id), d) : API.creerDocument(d)).then(function () { VUES.docsAdmin(); toast(f.dataset.id ? "Document modifié." : "Document partagé."); return null; });
     if (type === "fiche") p = API.majFiche(d).then(function (u) { majUser(u); VUES.fiche(); toast("Fiche enregistrée."); return null; });
     if (type === "offre") {
       d.active = !!f.querySelector("[name=active]").checked;
@@ -259,6 +341,8 @@
   document.addEventListener("change", function (e) {
     var s = e.target.closest("[data-adhesion]");
     if (s) API.adminUtilisateur(Number(s.dataset.adhesion), { adhesion: s.value }).then(function () { toast("Adhésion mise à jour."); }, erreur());
+    var pour = e.target.closest("[data-doc-pour]");
+    if (pour) $("[data-doc-partenaire]", pour.form).hidden = pour.value !== "partenaire";
     var fi = e.target.closest("[data-logo-file]");
     if (fi && fi.files[0]) {
       /* le logo est réduit dans le navigateur avant l'envoi (360 px maximum) */
@@ -293,6 +377,13 @@
       if (o) { var zone = $(".offers-admin > div", contenu); zone.innerHTML = formOffre(o); zone.scrollIntoView({ behavior: "smooth", block: "start" }); }
     }
     if (e.target.closest("[data-offre-annuler]")) listeOffres();
+    if ((t = e.target.closest("[data-onglet-aller]"))) afficher(t.dataset.ongletAller);
+    if ((t = e.target.closest("[data-doc-modif]"))) {
+      var doc = (contenu._docs || {})[t.dataset.docModif];
+      if (doc) { var z = $(".offers-admin > div", contenu); z.innerHTML = formDoc(doc, contenu._partenaires || []); z.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    }
+    if (e.target.closest("[data-doc-annuler]")) VUES.docsAdmin();
+    if ((t = e.target.closest("[data-doc-suppr]")) && confirm("Supprimer ce document du site ? (Le fichier lui-même n'est pas supprimé de votre Drive.)")) API.supprimerDocument(Number(t.dataset.docSuppr)).then(function () { VUES.docsAdmin(); toast("Document retiré."); }, erreur());
     if ((t = e.target.closest("[data-offre-suppr]")) && confirm("Supprimer cette offre ?")) API.supprimerOffre(Number(t.dataset.offreSuppr)).then(function () { listeOffres(); toast("Offre supprimée."); }, erreur());
     if ((t = e.target.closest("[data-partenaire]"))) API.adminPartenaire(Number(t.dataset.partenaire), t.dataset.statut).then(function () { VUES.partenaires(); toast(t.dataset.statut === "publie" ? "Partenaire publié." : "Partenaire masqué."); }, erreur());
   });

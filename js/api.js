@@ -48,7 +48,12 @@
     admin: function () { return http("GET", "/api/admin"); },
     adminUtilisateur: function (id, d) { return http("PUT", "/api/admin/utilisateurs/" + id, d); },
     adminPartenaire: function (id, statut) { return http("PUT", "/api/admin/partenaires/" + id, { statut: statut }); },
-    adminBilletterie: function (evenement, lien, code) { return http("PUT", "/api/admin/billetterie", { evenement: evenement, lien: lien, code: code }); }
+    adminBilletterie: function (evenement, lien, code) { return http("PUT", "/api/admin/billetterie", { evenement: evenement, lien: lien, code: code }); },
+    annuaire: function () { return http("GET", "/api/annuaire"); },
+    documents: function () { return http("GET", "/api/documents").then(function (r) { return r.documents; }); },
+    creerDocument: function (d) { return http("POST", "/api/admin/documents", d); },
+    majDocument: function (id, d) { return http("PUT", "/api/admin/documents/" + id, d); },
+    supprimerDocument: function (id) { return http("DELETE", "/api/admin/documents/" + id, {}); }
   };
 
   /* ---------------- Mode démonstration ---------------- */
@@ -56,7 +61,10 @@
     return {
       prochainId: 100,
       utilisateurs: [
-        { id: 1, email: "adherente@demo.fr", role: "adherente", prenom: "Maëlys", nom: "Démo", telephone: "", entreprise: "Atelier Maëlys", adhesion: "active", formule: "Adhérente", adhesionAnnee: annee, creeLe: aujourdhui() },
+        { id: 1, email: "adherente@demo.fr", role: "adherente", prenom: "Maëlys", nom: "Démo", telephone: "", entreprise: "Atelier Maëlys", adhesion: "active", formule: "Adhérente", adhesionAnnee: annee, creeLe: aujourdhui(),
+          annuaire: true, activite: "Couture et retouches", presentation: "Créatrice de vêtements sur mesure (profil fictif de démonstration).", ville: "Le Gosier", site: "", instagram: "" },
+        { id: 5, email: "sandrine@demo.fr", role: "adherente", prenom: "Sandrine", nom: "Exemple", telephone: "", entreprise: "SL Conseil", adhesion: "active", formule: "Adhérente", adhesionAnnee: annee, creeLe: aujourdhui(),
+          annuaire: true, activite: "Expertise comptable", presentation: "Accompagne les créatrices dans leurs premiers pas (profil fictif).", ville: "Baie-Mahault", site: "", instagram: "" },
         { id: 2, email: "visiteuse@demo.fr", role: "adherente", prenom: "Inès", nom: "Démo", telephone: "", entreprise: "", adhesion: "non", formule: "", adhesionAnnee: null, creeLe: aujourdhui() },
         { id: 3, email: "partenaire@demo.fr", role: "partenaire", prenom: "Carole", nom: "Démo", telephone: "0690 00 00 00", entreprise: "Ti Kaz Beauté", adhesion: "non", formule: "", adhesionAnnee: null, creeLe: aujourdhui() },
         { id: 4, email: "admin@demo.fr", role: "admin", prenom: "Bureau", nom: "Women Business", telephone: "", entreprise: "", adhesion: "active", formule: "", adhesionAnnee: annee, creeLe: aujourdhui() }
@@ -70,10 +78,16 @@
         { id: 2, partenaire_id: 2, titre: "Portrait professionnel", avantage: "-15 %", description: "Séance portrait pour vos réseaux et votre site.", code: "", lien: "", fin: "", active: 1 },
         { id: 3, partenaire_id: null, titre: "Places solidaires", avantage: "Gratuit", description: "Deux places gratuites par atelier pour une adhérente en difficulté : écrivez-nous en toute discrétion.", code: "", lien: "", fin: "", active: 1 }
       ],
-      billetterie: []
+      billetterie: [],
+      documents: [
+        { id: 1, destinataires: "adherentes", partenaire_id: null, categorie: "replay", titre: "Replay : conférence Women Business 2025 (exemple)", description: "Les temps forts en vidéo.", lien: "https://www.instagram.com/women_business_officiel/", evenement: "" },
+        { id: 2, destinataires: "partenaires", partenaire_id: null, categorie: "kit", titre: "Logo Women Business (PNG)", description: "À utiliser sur vos supports de communication.", lien: new URL("img/logo.png", location.href).href, evenement: "" },
+        { id: 3, destinataires: "partenaire", partenaire_id: 1, categorie: "bilan", titre: "Bilan de visibilité : 4e conférence (exemple)", description: "Publications, portée et photos de votre stand.", lien: "https://www.instagram.com/women_business_officiel/", evenement: "" }
+      ]
     };
   };
-  var base = function () { var b = lire(DEMO_KEY, null); if (!b) { b = semer(); ecrire(DEMO_KEY, b); } return b; };
+  var VERSION_DEMO = 2; // à augmenter quand les données d'exemple changent
+  var base = function () { var b = lire(DEMO_KEY, null); if (!b || b.version !== VERSION_DEMO) { b = semer(); b.version = VERSION_DEMO; ecrire(DEMO_KEY, b); } return b; };
   var sauver = function (b) { ecrire(DEMO_KEY, b); };
   var actuel = function (b) { var id = lire(DEMO_SESSION, null); return id == null ? null : b.utilisateurs.filter(function (u) { return u.id === id; })[0] || null; };
   var active = function (u) { return !!u && (u.role === "admin" || (u.adhesion === "active" && (!u.adhesionAnnee || u.adhesionAnnee >= annee))); };
@@ -98,6 +112,17 @@
     var o = { titre: String(d.titre || "").trim(), avantage: String(d.avantage || "").trim(), description: String(d.description || "").trim(), code: String(d.code || "").trim(), lien: lienOk(d.lien), fin: d.fin || "", active: d.active === false ? 0 : 1 };
     if (!o.titre) throw Err("Donnez un titre à l'offre.");
     return o;
+  };
+  var champsDocument = function (b, d) {
+    var doc = { destinataires: d.destinataires, partenaire_id: null, categorie: d.categorie || "autre", titre: String(d.titre || "").trim(), description: String(d.description || "").trim(), lien: lienOk(d.lien), evenement: d.evenement || "" };
+    if (["adherentes", "partenaires", "partenaire"].indexOf(doc.destinataires) < 0) throw Err("Choisissez à qui s'adresse le document.");
+    if (doc.destinataires === "partenaire") {
+      doc.partenaire_id = Number(d.partenaire_id) || null;
+      if (!b.partenaires.some(function (p) { return p.id === doc.partenaire_id; })) throw Err("Choisissez le partenaire concerné.");
+    }
+    if (!doc.titre) throw Err("Donnez un titre au document.");
+    if (!doc.lien) throw Err("Indiquez le lien du document (Google Drive, YouTube, Dropbox…).");
+    return doc;
   };
   var offreAMoi = function (b, u, id) {
     var o = b.offres.filter(function (x) { return x.id === id; })[0];
@@ -130,7 +155,12 @@
     deconnexion: demo(function () { effacer(DEMO_SESSION); return { ok: true }; }),
     majProfil: demo(function (d) {
       var b = base(), u = actuel(b); exiger(u);
+      if (u.role === "adherente" && d.annuaire !== undefined) { var s = lienOk(d.site), ig = lienOk(d.instagram); }
       ["prenom", "nom", "email", "telephone", "entreprise"].forEach(function (k) { if (d[k] != null) u[k] = String(d[k]).trim(); });
+      if (u.role === "adherente" && d.annuaire !== undefined) {
+        ["activite", "presentation", "ville"].forEach(function (k) { u[k] = String(d[k] || "").trim(); });
+        u.site = s; u.instagram = ig; u.annuaire = d.annuaire === true;
+      }
       sauver(b); return profil(b, u);
     }),
     demanderAdhesion: demo(function (formule) {
@@ -221,6 +251,33 @@
       if (!l) { l = { evenement: evenement }; b.billetterie.push(l); }
       l.lien = lien; l.code = String(code || "").trim();
       sauver(b); return { ok: true };
+    }),
+    annuaire: demo(function () {
+      var b = base(), u = actuel(b); exiger(u);
+      if (!active(u)) return { acces: false, membres: [] };
+      return { acces: true, membres: b.utilisateurs.filter(function (x) { return x.role === "adherente" && x.annuaire && active(x); }).map(function (x) {
+        return { id: x.id, prenom: x.prenom, nom: x.nom, email: x.email, entreprise: x.entreprise, activite: x.activite || "", presentation: x.presentation || "", ville: x.ville || "", site: x.site || "", instagram: x.instagram || "" };
+      }) };
+    }),
+    documents: demo(function () {
+      var b = base(), u = actuel(b); exiger(u);
+      var docs = b.documents.slice().reverse();
+      if (u.role === "admin") return docs.map(function (d) { var c = JSON.parse(JSON.stringify(d)), p = b.partenaires.filter(function (x) { return x.id === d.partenaire_id; })[0]; c.partenaire_nom = p ? p.nom : ""; return c; });
+      if (u.role === "partenaire") { var f = ficheDe(b, u); return docs.filter(function (d) { return d.destinataires === "partenaires" || (d.destinataires === "partenaire" && f && d.partenaire_id === f.id); }); }
+      return active(u) ? docs.filter(function (d) { return d.destinataires === "adherentes"; }) : [];
+    }),
+    creerDocument: demo(function (d) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      var doc = champsDocument(b, d); doc.id = ++b.prochainId; b.documents.push(doc); sauver(b); return { document: doc };
+    }),
+    majDocument: demo(function (id, d) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      var doc = b.documents.filter(function (x) { return x.id === id; })[0]; if (!doc) throw Err("Document introuvable.");
+      Object.assign(doc, champsDocument(b, d)); sauver(b); return { ok: true };
+    }),
+    supprimerDocument: demo(function (id) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      b.documents = b.documents.filter(function (x) { return x.id !== id; }); sauver(b); return { ok: true };
     }),
     /* propre au mode démo : se connecter d'un clic avec un compte d'exemple */
     comptesDemo: [
