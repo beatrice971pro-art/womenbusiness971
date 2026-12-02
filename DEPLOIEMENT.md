@@ -124,3 +124,10 @@ sudo crontab -e
 - **AssoConnect, espèces, virement** : le bureau ajoute l'achat dans *Participations et avis*, et y marque les présences.
 - **Avis** : possibles après l'événement, pour les personnes ayant un billet (non marquées absentes). Le bureau peut masquer un avis.
 - **Événements des partenaires** : proposés depuis l'espace partenaire, publiés dans l'Agenda après validation dans *Partenaires*. Une modification repasse par la validation.
+
+## QR codes (carte d'adhérente et billets)
+
+- Chaque adhérente a une **carte numérique** dans *Mon espace › Mon adhésion*. Les partenaires scannent le QR code avec l'appareil photo de leur téléphone : la page affiche le prénom, l'initiale du nom et la validité de l'adhésion, rien d'autre. Une carte perdue ou partagée se remplace d'un clic (l'ancien QR code cesse de fonctionner).
+- Chaque **billet** de l'historique a son QR code (*Mes achats et avis › Mon billet*). Le jour J, le bureau ouvre *Accueil et pointage*, choisit l'événement et scanne les billets avec la caméra du téléphone ou de la tablette : la présence est enregistrée (et les doublons ou billets d'un autre événement sont signalés). Saisie du code à la main possible si la caméra n'est pas disponible.
+- La caméra ne fonctionne que sur un site en **HTTPS** (étape certbot ci-dessus).
+- Les QR codes sont fabriqués sur le site, sans service extérieur (bibliothèques libres dans `js/vendor/`).

@@ -884,3 +884,62 @@ body.sombre .ticket-opt.member { background: #4a1f2e; }
 .fin-adhesion { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: .8rem; color: var(--muted); white-space: nowrap; }
 .fin-adhesion input { font: inherit; padding: .3em .5em; border-radius: 8px; border: 1.5px solid var(--line); background: var(--cream); color: var(--ink); }
 .fin-adhesion.expiree { color: #a3243d; font-weight: 600; }
+
+/* ===================== QR CODES ===================== */
+.qr { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+/* Carte d'adhérente */
+.carte-adh { margin-top: 24px; display: grid; grid-template-columns: 1fr 170px; gap: 20px; align-items: center; max-width: 560px; padding: 22px; border-radius: 22px; color: #fff;
+  background: radial-gradient(circle at 100% 0%, rgba(227,183,91,.35), transparent 50%), linear-gradient(135deg, var(--plum), #5a2236); box-shadow: var(--shadow); }
+.carte-tete { display: flex; align-items: center; gap: 10px; font: 700 1.1rem var(--serif); }
+.carte-tete img { background: #fff; border-radius: 50%; padding: 2px; }
+.carte-tete em { color: var(--gold); }
+.carte-titre { margin: 16px 0 2px; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+.carte-nom { font: 700 1.35rem var(--serif); margin: 0 0 4px; }
+.carte-fin { margin: 0; font-size: .88rem; color: #f0d9de; }
+.carte-qr { background: #fff; border-radius: 14px; padding: 8px; }
+.carte-actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 14px 0 6px; }
+.carte-actions .linkish { font-size: .85rem; color: var(--plum); font-weight: 500; }
+/* Billet et carte en grand */
+.billet { text-align: center; }
+.billet .lead { margin-inline: auto; }
+.billet-qr { width: min(300px, 80vw); margin: 16px auto; padding: 10px; background: #fff; border-radius: 16px; border: 1px solid var(--line); }
+.billet-nom { font: 700 1.3rem var(--serif); color: var(--plum); margin: 0; }
+.billet-code { font-size: .8rem; color: var(--muted); word-break: break-all; }
+.billet-code code { font-size: .78rem; }
+/* Page de vérification */
+.verif-section { padding-top: clamp(40px, 7vw, 80px); }
+.verif { text-align: center; background: var(--card); border: 2px solid var(--line); border-radius: 24px; padding: clamp(28px, 6vw, 48px); }
+.verif h1 { font-size: clamp(1.7rem, 5vw, 2.4rem); margin: 12px 0; }
+.verif p { font-size: 1.1rem; margin: 0 0 .5em; }
+.verif-icone { width: 84px; height: 84px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; font: 700 2.6rem/1 var(--sans); color: #fff; background: var(--muted); }
+.verif.ok { border-color: #1d7a46; } .verif.ok .verif-icone { background: #1d7a46; } .verif.ok h1 { color: #1d6b3d; }
+.verif.attention { border-color: #c8963a; } .verif.attention .verif-icone { background: #c8963a; } .verif.attention h1 { color: #8a5a00; }
+.verif.non { border-color: #c62f4b; } .verif.non .verif-icone { background: #c62f4b; } .verif.non h1 { color: #a3243d; }
+.verif-note { text-align: center; margin-top: 16px; }
+/* Pointage à l'entrée */
+.pointage-ev { display: grid; gap: 6px; max-width: 520px; font-weight: 600; color: var(--plum); font-size: .9rem; margin-bottom: 18px; }
+.pointage-ev select { font: inherit; font-weight: 400; padding: .7em .9em; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); }
+.scan-zone { display: grid; grid-template-columns: minmax(0, 420px) 1fr; gap: 20px; align-items: start; }
+.scan-video { position: relative; aspect-ratio: 1; background: #1d1417; border-radius: 20px; overflow: hidden; }
+.scan-video video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-cadre { position: absolute; inset: 18%; border: 3px solid rgba(227,183,91,.9); border-radius: 18px; box-shadow: 0 0 0 999px rgba(0,0,0,.25); pointer-events: none; }
+.scan-repos { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #cdb5bc; font-size: .95rem; }
+.scan-cote { display: grid; gap: 16px; }
+.scan-cote > .btn { justify-self: start; }
+.scan-resultat { min-height: 110px; border-radius: 16px; padding: 16px 18px; background: var(--sand); border: 2px solid transparent; }
+.scan-resultat p { margin: 0 0 .3em; }
+.scan-titre { font: 700 1.35rem var(--serif); }
+.scan-resultat.ok { background: #dff3e6; border-color: #1d7a46; } .scan-resultat.ok .scan-titre { color: #1d6b3d; }
+.scan-resultat.attention { background: #fdf0d6; border-color: #c8963a; } .scan-resultat.attention .scan-titre { color: #8a5a00; }
+.scan-resultat.non { background: #fde2e7; border-color: #c62f4b; } .scan-resultat.non .scan-titre { color: #a3243d; }
+.pointage-manuel { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.pointage-manuel label { display: grid; gap: 6px; flex: 1; min-width: 220px; font-size: .85rem; color: var(--plum); font-weight: 500; }
+.pointage-manuel input { font: inherit; padding: .6em .8em; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); }
+@media (max-width: 820px) { .scan-zone { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .carte-adh { grid-template-columns: 1fr 110px; padding: 18px; gap: 14px; } .carte-nom { font-size: 1.1rem; } }
+@media print {
+  .site-header, .site-footer, .bot-btn, .bot-bubble, .to-top, .read-bar, .modal-close, .modal-backdrop, main, .billet .btn { display: none !important; }
+  .modal { position: static; } .modal-box { box-shadow: none; max-height: none; }
+}
+.scan-repos[hidden] { display: none; }
+.pointage .espace-block { margin-top: 36px; }
