@@ -82,6 +82,13 @@ const colonnes = db.prepare("PRAGMA table_info(utilisateurs)").all().map((c) => 
  ["ville", "TEXT NOT NULL DEFAULT ''"], ["site", "TEXT NOT NULL DEFAULT ''"], ["instagram", "TEXT NOT NULL DEFAULT ''"], ["annuaire_le", "TEXT"]]
   .forEach(([nom, type]) => { if (colonnes.indexOf(nom) < 0) db.exec("ALTER TABLE utilisateurs ADD COLUMN " + nom + " " + type); });
 const CATEGORIES = ["support", "replay", "kit", "bilan", "convention", "autre"];
+/* Adhésion de date à date (remplace l'ancienne adhésion par année civile) */
+[["adhesion_debut", "TEXT"], ["adhesion_fin", "TEXT"]].forEach(([nom, type]) => {
+  if (colonnes.indexOf(nom) < 0) {
+    db.exec("ALTER TABLE utilisateurs ADD COLUMN " + nom + " " + type);
+    if (nom === "adhesion_fin") db.exec("UPDATE utilisateurs SET adhesion_fin = adhesion_annee || '-12-31' WHERE adhesion = 'active' AND adhesion_annee IS NOT NULL");
+  }
+});
 
 /* Pseudo, secteurs d'activité et choix de ce qui est visible dans l'annuaire */
 [["pseudo", "TEXT NOT NULL DEFAULT ''"], ["secteurs", "TEXT NOT NULL DEFAULT '[]'"], ["affichage", "TEXT NOT NULL DEFAULT ''"]]
@@ -217,7 +224,11 @@ const exiger = (u, ...roles) => {
   if (roles.length && roles.indexOf(u.role) < 0) throw new Erreur(403, "Accès réservé.");
   return u;
 };
-const adhesionActive = (u) => u && (u.role === "admin" || (u.adhesion === "active" && (!u.adhesion_annee || u.adhesion_annee >= new Date().getFullYear())));
+/* Adhésion valable un an de date à date : du 20 avril 2027 au 20 avril 2028 inclus */
+const aujourdhui = () => new Date(Date.now() - 4 * 36e5).toISOString().slice(0, 10); // date du jour en Guadeloupe
+const plusUnAn = (iso) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCFullYear(d.getUTCFullYear() + 1); return d.toISOString().slice(0, 10); };
+const dateOk = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "") && !isNaN(new Date(s + "T12:00:00Z"));
+const adhesionActive = (u) => !!u && (u.role === "admin" || (u.adhesion === "active" && !!u.adhesion_fin && u.adhesion_fin >= aujourdhui()));
 
 /* Anti-force brute : 10 échecs de connexion (ou créations de compte) par adresse IP et par quart d'heure.
    Derrière nginx (TRUST_PROXY=1), l'adresse réelle est la dernière de X-Forwarded-For. */
@@ -242,7 +253,7 @@ setInterval(() => { const lim = Date.now() - 15 * 6e4; essais.forEach((e, ip) =>
 const profil = (u) => {
   if (!u) return null;
   const p = { id: u.id, email: u.email, role: u.role, prenom: u.prenom, nom: u.nom, telephone: u.telephone, entreprise: u.entreprise,
-    adhesion: u.adhesion, formule: u.formule, adhesionAnnee: u.adhesion_annee, adhesionActive: adhesionActive(u),
+    adhesion: u.adhesion, formule: u.formule, adhesionDebut: u.adhesion_debut || null, adhesionFin: u.adhesion_fin || null, adhesionActive: adhesionActive(u),
     annuaire: !!u.annuaire, activite: u.activite, presentation: u.presentation, ville: u.ville, site: u.site, instagram: u.instagram,
     pseudo: u.pseudo || "", secteurs: secteursDe(u), affichage: affichageDe(u), emailConfirme: !!u.email_confirme };
   if (u.role === "partenaire") p.partenaire = db.prepare("SELECT * FROM partenaires WHERE utilisateur_id = ?").get(u.id) || null;
@@ -315,9 +326,20 @@ const rattacherAchats = (uid) => {
   if (!v || !v.email_confirme) return;
   const email = v.email;
   db.prepare("UPDATE achats SET utilisateur_id = ? WHERE utilisateur_id IS NULL AND email = ?").run(uid, email);
-  const annee = new Date().getFullYear();
-  const cotisation = db.prepare("SELECT id FROM achats WHERE utilisateur_id = ? AND type = 'adhesion' AND substr(date, 1, 4) = ?").get(uid, String(annee));
-  if (cotisation) db.prepare("UPDATE utilisateurs SET adhesion = 'active', adhesion_annee = ? WHERE id = ? AND role = 'adherente'").run(annee, uid);
+  appliquerCotisations(uid);
+};
+/* Chaque cotisation vaut un an à partir de sa date de paiement ; payée avant la fin de la période
+   en cours, elle la prolonge d'un an (pas de jours perdus en renouvelant en avance). */
+const appliquerCotisations = (uid) => {
+  let debut = null, fin = null;
+  db.prepare("SELECT date FROM achats WHERE utilisateur_id = ? AND type = 'adhesion' ORDER BY date").all(uid).forEach((a) => {
+    const d = a.date.slice(0, 10);
+    if (fin && d <= fin) fin = plusUnAn(fin); else { debut = d; fin = plusUnAn(d); }
+  });
+  const v = db.prepare("SELECT adhesion, adhesion_fin, role FROM utilisateurs WHERE id = ?").get(uid);
+  if (!fin || !v || v.role !== "adherente" || fin < aujourdhui()) return;
+  if (v.adhesion === "active" && v.adhesion_fin && v.adhesion_fin >= fin) return; // le bureau a déjà mis une date plus lointaine
+  db.prepare("UPDATE utilisateurs SET adhesion = 'active', adhesion_debut = ?, adhesion_fin = ? WHERE id = ?").run(debut, fin, uid);
 };
 
 /* ---------- Routes de l'API ---------- */
@@ -396,7 +418,7 @@ route("PUT", "/api/moi", (req, b, u) => {
 
 route("POST", "/api/moi/adhesion", (req, b, u) => {
   exiger(u, "adherente");
-  if (u.adhesion !== "active") db.prepare("UPDATE utilisateurs SET adhesion = 'demande', formule = ? WHERE id = ?").run(txt(b.formule, 80), u.id);
+  if (!adhesionActive(u)) db.prepare("UPDATE utilisateurs SET adhesion = 'demande', formule = ? WHERE id = ?").run(txt(b.formule, 80), u.id);
   return { utilisateur: profil(db.prepare("SELECT * FROM utilisateurs WHERE id = ?").get(u.id)) };
 });
 
@@ -472,7 +494,7 @@ route("DELETE", "/api/offres/:id", (req, b, u, res, p) => {
 route("GET", "/api/admin", (req, b, u) => {
   exiger(u, "admin");
   return {
-    utilisateurs: db.prepare("SELECT id, email, role, prenom, nom, telephone, entreprise, adhesion, formule, adhesion_annee AS adhesionAnnee, annuaire, email_confirme AS emailConfirme, cree_le AS creeLe FROM utilisateurs ORDER BY cree_le DESC").all(),
+    utilisateurs: db.prepare("SELECT id, email, role, prenom, nom, telephone, entreprise, adhesion, formule, adhesion_debut AS adhesionDebut, adhesion_fin AS adhesionFin, annuaire, email_confirme AS emailConfirme, cree_le AS creeLe FROM utilisateurs ORDER BY cree_le DESC").all(),
     evenementsPartenaires: db.prepare("SELECT e.*, p.nom AS partenaire FROM evenements_partenaires e JOIN partenaires p ON p.id = e.partenaire_id ORDER BY e.statut = 'en_attente' DESC, e.debut DESC").all(),
     partenaires: db.prepare("SELECT p.*, u.email FROM partenaires p LEFT JOIN utilisateurs u ON u.id = p.utilisateur_id ORDER BY p.nom").all()
       .map((p) => Object.assign(p, { offres: offresDe(p.id, true) })),
@@ -484,8 +506,17 @@ route("PUT", "/api/admin/utilisateurs/:id", (req, b, u, res, p) => {
   const cible = db.prepare("SELECT * FROM utilisateurs WHERE id = ?").get(Number(p.id));
   if (!cible) throw new Erreur(404, "Compte introuvable.");
   const adhesion = ["non", "demande", "active"].indexOf(b.adhesion) > -1 ? b.adhesion : cible.adhesion;
-  const annee = adhesion === "active" ? (Number(b.adhesionAnnee) || new Date().getFullYear()) : cible.adhesion_annee;
-  db.prepare("UPDATE utilisateurs SET adhesion = ?, adhesion_annee = ? WHERE id = ?").run(adhesion, annee, cible.id);
+  /* Activation : un an à partir d'aujourd'hui (ou de la date de début indiquée) ; le bureau peut aussi corriger la date de fin */
+  let debut = cible.adhesion_debut, fin = cible.adhesion_fin;
+  if (b.adhesionDebut !== undefined && !dateOk(b.adhesionDebut)) throw new Erreur(400, "Date de début invalide.");
+  if (b.adhesionFin !== undefined && !dateOk(b.adhesionFin)) throw new Erreur(400, "Date de fin invalide.");
+  if (adhesion === "active") {
+    if (dateOk(b.adhesionDebut)) { debut = b.adhesionDebut; fin = plusUnAn(debut); }
+    else if (cible.adhesion !== "active" || !fin || fin < aujourdhui()) { debut = aujourdhui(); fin = plusUnAn(debut); }
+    if (dateOk(b.adhesionFin)) fin = b.adhesionFin;
+    if (debut && fin < debut) throw new Erreur(400, "La fin doit être après le début.");
+  }
+  db.prepare("UPDATE utilisateurs SET adhesion = ?, adhesion_debut = ?, adhesion_fin = ? WHERE id = ?").run(adhesion, debut, fin, cible.id);
   /* le bureau peut confirmer une adresse à la main (si elle connaît la personne, ou sans envoi d'e-mails configuré) */
   if (b.emailConfirme === true && !cible.email_confirme) {
     db.prepare("UPDATE utilisateurs SET email_confirme = 1, jeton_confirmation = NULL WHERE id = ?").run(cible.id);
@@ -557,7 +588,7 @@ route("GET", "/api/annuaire", (req, b, u) => {
   exiger(u);
   if (!adhesionActive(u)) return { acces: false, membres: [] };
   const noms = {}; db.prepare("SELECT id, nom FROM secteurs").all().forEach((s) => { noms[s.id] = s.nom; });
-  const membres = db.prepare("SELECT * FROM utilisateurs WHERE role = 'adherente' AND annuaire = 1 AND adhesion = 'active' AND (adhesion_annee IS NULL OR adhesion_annee >= ?)").all(new Date().getFullYear())
+  const membres = db.prepare("SELECT * FROM utilisateurs WHERE role = 'adherente' AND annuaire = 1 AND adhesion = 'active' AND adhesion_fin >= ?").all(aujourdhui())
     .map((m) => {
       const a = affichageDe(m), f = { id: m.id, nom: nomAffiche(m, a), pseudo: a.nom === "pseudo" };
       if (a.email) f.email = m.email;

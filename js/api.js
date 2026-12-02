@@ -13,8 +13,12 @@
   var ecrire = function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   var effacer = function (k) { try { localStorage.removeItem(k); } catch (e) {} };
   var Err = function (msg) { var e = new Error(msg); e.utilisateur = true; return e; };
-  var aujourdhui = function () { return new Date().toISOString().slice(0, 10); };
+  var aujourdhui = function () { return new Date(Date.now() - 4 * 36e5).toISOString().slice(0, 10); }; // date du jour en Guadeloupe
   var annee = new Date().getFullYear();
+  /* Adhésion valable un an de date à date */
+  var plusUnAn = function (iso) { var d = new Date(iso + "T12:00:00Z"); d.setUTCFullYear(d.getUTCFullYear() + 1); return d.toISOString().slice(0, 10); };
+  var ilYa = function (jours) { return new Date(Date.now() - jours * 864e5).toISOString().slice(0, 10); };
+  var dateOk = function (s) { return /^\d{4}-\d{2}-\d{2}$/.test(s || ""); };
 
   /* ---------------- Mode serveur ---------------- */
   var http = function (methode, chemin, corps) {
@@ -81,14 +85,14 @@
     return {
       prochainId: 100,
       utilisateurs: [
-        { id: 1, email: "adherente@demo.fr", role: "adherente", prenom: "Maëlys", nom: "Démo", telephone: "0690 11 11 11", entreprise: "Atelier Maëlys", adhesion: "active", formule: "Adhérente", adhesionAnnee: annee, creeLe: aujourdhui(),
+        { id: 1, email: "adherente@demo.fr", role: "adherente", prenom: "Maëlys", nom: "Démo", telephone: "0690 11 11 11", entreprise: "Atelier Maëlys", adhesion: "active", formule: "Adhérente", adhesionDebut: ilYa(200), adhesionFin: plusUnAn(ilYa(200)), creeLe: aujourdhui(),
           annuaire: true, activite: "Créatrice de vêtements", presentation: "Créatrice de vêtements sur mesure (profil fictif de démonstration).", ville: "Le Gosier", site: "", instagram: "",
           pseudo: "MaëlysCrée", secteurs: [10, 1], affichage: { nom: "pseudo", email: true, telephone: false, entreprise: true, secteurs: true, ville: true, presentation: true, site: true, instagram: true } },
-        { id: 5, email: "sandrine@demo.fr", role: "adherente", prenom: "Sandrine", nom: "Exemple", telephone: "", entreprise: "SL Conseil", adhesion: "active", formule: "Adhérente", adhesionAnnee: annee, creeLe: aujourdhui(),
+        { id: 5, email: "sandrine@demo.fr", role: "adherente", prenom: "Sandrine", nom: "Exemple", telephone: "", entreprise: "SL Conseil", adhesion: "active", formule: "Adhérente", adhesionDebut: ilYa(200), adhesionFin: plusUnAn(ilYa(200)), creeLe: aujourdhui(),
           annuaire: true, activite: "Expertise comptable", presentation: "Accompagne les créatrices dans leurs premiers pas (profil fictif).", ville: "Baie-Mahault", site: "", instagram: "",
           pseudo: "", secteurs: [5, 8], affichage: null },
-        { id: 3, email: "partenaire@demo.fr", role: "partenaire", prenom: "Carole", nom: "Démo", telephone: "0690 00 00 00", entreprise: "Ti Kaz Beauté", adhesion: "non", formule: "", adhesionAnnee: null, creeLe: aujourdhui() },
-        { id: 4, email: "admin@demo.fr", role: "admin", prenom: "Bureau", nom: "Women Business", telephone: "", entreprise: "", adhesion: "active", formule: "", adhesionAnnee: annee, creeLe: aujourdhui() }
+        { id: 3, email: "partenaire@demo.fr", role: "partenaire", prenom: "Carole", nom: "Démo", telephone: "0690 00 00 00", entreprise: "Ti Kaz Beauté", adhesion: "non", formule: "", adhesionDebut: null, adhesionFin: null, creeLe: aujourdhui() },
+        { id: 4, email: "admin@demo.fr", role: "admin", prenom: "Bureau", nom: "Women Business", telephone: "", entreprise: "", adhesion: "active", formule: "", adhesionDebut: null, adhesionFin: null, creeLe: aujourdhui() }
       ],
       partenaires: [
         { id: 1, utilisateur_id: 3, nom: "Ti Kaz Beauté (exemple)", categorie: "Beauté et bien-être", description: "Institut de beauté fictif, créé pour la démonstration de l'espace partenaire.", logo: "", site: "", instagram: "", telephone: "0690 00 00 00", adresse: "Baie-Mahault", statut: "publie" },
@@ -109,7 +113,7 @@
         "Événementiel et tourisme", "Finance et assurance", "Immobilier", "Mode et couture", "Restauration et alimentation", "Santé", "Autre"]
         .map(function (n, i) { return { id: i + 1, nom: n }; }),
       achats: [
-        { id: 1, utilisateur_id: 1, email: "adherente@demo.fr", evenement: "", type: "adhesion", libelle: "Cotisation " + annee + " · Adhérente", montant: 40, date: annee + "-01-10", presence: "inscrite" },
+        { id: 1, utilisateur_id: 1, email: "adherente@demo.fr", evenement: "", type: "adhesion", libelle: "Cotisation · Adhérente", montant: 40, date: ilYa(200), presence: "inscrite" },
         { id: 2, utilisateur_id: 1, email: "adherente@demo.fr", evenement: "conference-2026", type: "billet", libelle: "Conférence Women Business, 4e édition", montant: 0, date: "2026-10-01", presence: "presente" },
         { id: 3, utilisateur_id: 1, email: "adherente@demo.fr", evenement: "vision-board", type: "billet", libelle: "Vision et objectifs 2027 · tarif adhérente", montant: 15, date: aujourdhui(), presence: "inscrite" },
         { id: 4, utilisateur_id: 3, email: "partenaire@demo.fr", evenement: "conference-2026", type: "billet", libelle: "Conférence Women Business, 4e édition", montant: 0, date: "2026-10-02", presence: "presente" },
@@ -123,11 +127,11 @@
       ]
     };
   };
-  var VERSION_DEMO = 3; // à augmenter quand les données d'exemple changent
+  var VERSION_DEMO = 4; // à augmenter quand les données d'exemple changent
   var base = function () { var b = lire(DEMO_KEY, null); if (!b || b.version !== VERSION_DEMO) { b = semer(); b.version = VERSION_DEMO; ecrire(DEMO_KEY, b); } return b; };
   var sauver = function (b) { ecrire(DEMO_KEY, b); };
   var actuel = function (b) { var id = lire(DEMO_SESSION, null); return id == null ? null : b.utilisateurs.filter(function (u) { return u.id === id; })[0] || null; };
-  var active = function (u) { return !!u && (u.role === "admin" || (u.adhesion === "active" && (!u.adhesionAnnee || u.adhesionAnnee >= annee))); };
+  var active = function (u) { return !!u && (u.role === "admin" || (u.adhesion === "active" && !!u.adhesionFin && u.adhesionFin >= aujourdhui())); };
   var ficheDe = function (b, u) { return b.partenaires.filter(function (p) { return p.utilisateur_id === u.id; })[0] || null; };
   var profil = function (b, u) {
     if (!u) return null;
@@ -191,7 +195,7 @@
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Err("Adresse e-mail invalide.");
       if (String(d.mdp || "").length < 8) throw Err("Le mot de passe doit faire au moins 8 caractères.");
       if (b.utilisateurs.some(function (u) { return u.email === email; })) throw Err("Un compte existe déjà avec cette adresse. Connectez-vous.");
-      var u = { id: ++b.prochainId, email: email, role: d.type === "partenaire" ? "partenaire" : "adherente", prenom: d.prenom || "", nom: d.nom || "", telephone: d.telephone || "", entreprise: d.entreprise || "", adhesion: "non", formule: "", adhesionAnnee: null, creeLe: aujourdhui() };
+      var u = { id: ++b.prochainId, email: email, role: d.type === "partenaire" ? "partenaire" : "adherente", prenom: d.prenom || "", nom: d.nom || "", telephone: d.telephone || "", entreprise: d.entreprise || "", adhesion: "non", formule: "", adhesionDebut: null, adhesionFin: null, creeLe: aujourdhui() };
       b.utilisateurs.push(u);
       if (u.role === "partenaire") b.partenaires.push({ id: ++b.prochainId, utilisateur_id: u.id, nom: u.entreprise, categorie: "", description: "", logo: "", site: "", instagram: "", telephone: u.telephone, adresse: "", statut: "en_attente" });
       sauver(b); ecrire(DEMO_SESSION, u.id);
@@ -224,7 +228,7 @@
     }),
     demanderAdhesion: demo(function (formule) {
       var b = base(), u = actuel(b); exiger(u, ["adherente"]);
-      if (u.adhesion !== "active") { u.adhesion = "demande"; u.formule = formule || ""; }
+      if (!active(u)) { u.adhesion = "demande"; u.formule = formule || ""; }
       sauver(b); return profil(b, u);
     }),
     supprimerCompte: demo(function () {
@@ -299,7 +303,14 @@
       var b = base(), u = actuel(b); exiger(u, ["admin"]);
       var c = b.utilisateurs.filter(function (x) { return x.id === id; })[0]; if (!c) throw Err("Compte introuvable.");
       if (d.adhesion) c.adhesion = d.adhesion;
-      if (d.adhesion === "active") c.adhesionAnnee = Number(d.adhesionAnnee) || annee;
+      if (d.adhesion === "active") {
+        if (d.adhesionDebut !== undefined && !dateOk(d.adhesionDebut)) throw Err("Date de début invalide.");
+        if (d.adhesionFin !== undefined && !dateOk(d.adhesionFin)) throw Err("Date de fin invalide.");
+        var etaitActive = active(c) && c.role !== "admin";
+        if (dateOk(d.adhesionDebut)) { c.adhesionDebut = d.adhesionDebut; c.adhesionFin = plusUnAn(d.adhesionDebut); }
+        else if (!etaitActive) { c.adhesionDebut = aujourdhui(); c.adhesionFin = plusUnAn(c.adhesionDebut); }
+        if (dateOk(d.adhesionFin)) c.adhesionFin = d.adhesionFin;
+      }
       sauver(b); return { ok: true };
     }),
     adminPartenaire: demo(function (id, statut) {
@@ -416,7 +427,11 @@
       var v = b.utilisateurs.filter(function (x) { return x.email === email; })[0];
       var date = /^\d{4}-\d{2}-\d{2}$/.test(d.date || "") ? d.date : aujourdhui();
       b.achats.push({ id: ++b.prochainId, utilisateur_id: v ? v.id : null, email: email, evenement: ev ? ev.id : "", type: type, libelle: String(d.libelle || "").trim() || (ev ? ev.titre : type === "adhesion" ? "Cotisation " + date.slice(0, 4) : "Achat"), montant: Math.max(0, Number(d.montant) || 0), date: date, presence: d.presence || "inscrite" });
-      if (v && type === "adhesion" && date.slice(0, 4) === String(annee) && v.role === "adherente") { v.adhesion = "active"; v.adhesionAnnee = annee; }
+      if (v && type === "adhesion" && v.role === "adherente") {
+        /* un an à partir du paiement, ou prolongation d'un an si l'adhésion court encore */
+        var fin = active(v) && v.adhesionFin >= date ? plusUnAn(v.adhesionFin) : plusUnAn(date);
+        if (fin >= aujourdhui()) { if (!(active(v) && v.adhesionFin >= date)) v.adhesionDebut = date; v.adhesion = "active"; v.adhesionFin = fin; }
+      }
       sauver(b); return { ok: true, rattache: !!v };
     }),
     adminPresence: demo(function (id, presence) {

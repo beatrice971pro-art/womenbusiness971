@@ -60,7 +60,7 @@ window.WB_CONFIG = {
     { num: "3e", date: "18 octobre 2025", lieu: "Petit-Bourg", photo: "img/conf-2025-groupe.jpg",
       texte: "Animée par Danitzia Logis, directrice artistique de Creola Mag et de Mango Butter.", panel: "Avec Yvelise Rubrice (décoration d'intérieur), Milène Paul (accompagnement des femmes) et Marydza Mulciba alias Miss Z (artiste et autrice)." },
     { num: "4e", date: "17 octobre 2026", lieu: "Le Sensoriel, Baie-Mahault", photo: "",
-      texte: "Sur le thème « Née pour impacter », un événement privé sur invitation.", panel: "" },
+      texte: "Sur le thème « Née pour impacter », de 18 h 30 à 22 h 30, un événement privé sur invitation.", panel: "Avec Audrey Cornelie et Dolla." },
     { num: "5e", date: "19 juin 2027", lieu: "Guadeloupe", photo: "", a_venir: true,
       texte: "La prochaine grande conférence : conférencières, table ronde, pitchs et vote du public.", panel: "" }
   ],
@@ -88,7 +88,7 @@ window.WB_CONFIG = {
   faq: [
     ["Faut-il être cheffe d'entreprise pour adhérer ?", "Non. Women Business est ouverte aux entrepreneures, aux professionnelles, aux étudiantes et jeunes diplômées, et à toutes celles qui ont un projet."],
     ["Peut-on participer aux événements sans être adhérente ?", "Oui, la plupart de nos événements sont ouverts. Les adhérentes bénéficient d'un tarif réduit et d'une priorité d'inscription."],
-    ["Combien de temps dure l'adhésion ?", "L'adhésion est valable pour l'année civile en cours, de janvier à décembre."],
+    ["Combien de temps dure l'adhésion ?", "Un an, de date à date : une adhésion prise le 20 avril 2027 est valable jusqu'au 20 avril 2028. Si vous renouvelez avant la fin, la nouvelle année s'ajoute à la suite."],
     ["Comment régler ma cotisation ?", "Après votre demande, nous vous envoyons les modalités de paiement par e-mail."],
     ["Je n'ai pas les moyens de payer un atelier, que faire ?", "Chaque atelier réserve des places solidaires gratuites. Écrivez-nous, ou passez par l'une de nos structures partenaires."]
   ]
