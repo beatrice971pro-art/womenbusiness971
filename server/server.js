@@ -131,6 +131,17 @@ if (!db.prepare("SELECT COUNT(*) n FROM secteurs").get().n) {
     .forEach((n) => db.prepare("INSERT INTO secteurs (nom) VALUES (?)").run(n));
 }
 
+/* Dons ponctuels (HelloAsso ou saisis par le bureau) et tarif payé pour chaque billet */
+db.exec(`
+  CREATE TABLE IF NOT EXISTS dons (
+    id INTEGER PRIMARY KEY,
+    utilisateur_id INTEGER REFERENCES utilisateurs(id) ON DELETE SET NULL,
+    email TEXT NOT NULL COLLATE NOCASE, montant REAL NOT NULL DEFAULT 0,
+    date TEXT NOT NULL DEFAULT (date('now')), source TEXT NOT NULL DEFAULT 'manuel', reference TEXT UNIQUE
+  );
+`);
+if (db.prepare("PRAGMA table_info(achats)").all().every((c) => c.name !== "tarif")) db.exec("ALTER TABLE achats ADD COLUMN tarif TEXT NOT NULL DEFAULT ''"); // 'adherente', 'normal' ou '' (inconnu)
+
 /* QR codes : un jeton secret (impossible à deviner) par carte d'adhérente et par billet */
 if (colonnes.indexOf("carte_jeton") < 0) db.exec("ALTER TABLE utilisateurs ADD COLUMN carte_jeton TEXT");
 if (db.prepare("PRAGMA table_info(achats)").all().every((c) => c.name !== "jeton")) db.exec("ALTER TABLE achats ADD COLUMN jeton TEXT");
@@ -340,6 +351,7 @@ const rattacherAchats = (uid) => {
   if (!v || !v.email_confirme) return;
   const email = v.email;
   db.prepare("UPDATE achats SET utilisateur_id = ? WHERE utilisateur_id IS NULL AND email = ?").run(uid, email);
+  db.prepare("UPDATE dons SET utilisateur_id = ? WHERE utilisateur_id IS NULL AND email = ?").run(uid, email);
   appliquerCotisations(uid);
 };
 /* Chaque cotisation vaut un an à partir de sa date de paiement ; payée avant la fin de la période
@@ -616,7 +628,7 @@ route("GET", "/api/annuaire", (req, b, u) => {
 });
 
 /* ---------- Achats, participations et avis ---------- */
-const achatsDe = (uid) => db.prepare("SELECT id, evenement, type, libelle, montant, date, presence, CASE WHEN type = 'billet' THEN jeton END AS jeton FROM achats WHERE utilisateur_id = ? ORDER BY date DESC, id DESC").all(uid);
+const achatsDe = (uid) => db.prepare("SELECT id, evenement, type, libelle, montant, date, presence, tarif, CASE WHEN type = 'billet' THEN jeton END AS jeton FROM achats WHERE utilisateur_id = ? ORDER BY date DESC, id DESC").all(uid);
 
 /* ---------- QR codes : vérification publique et pointage à l'entrée ---------- */
 const nomCourt = (u) => (u.prenom || "") + (u.nom ? " " + u.nom.charAt(0).toUpperCase() + "." : ""); // « Léa T. » : le minimum pour reconnaître la personne
@@ -655,7 +667,11 @@ route("POST", "/api/admin/pointage", (req, b, u) => {
   }
   const deja = a.presence === "presente";
   if (!deja) db.prepare("UPDATE achats SET presence = 'presente' WHERE id = ?").run(a.id);
-  return { ok: true, deja, nom: a.prenom ? a.prenom + " " + a.nom : a.email, evenement: a.evenement };
+  /* Contrôle du tarif : billet payé au tarif adhérente par quelqu'un qui n'a pas d'adhésion active
+     (lien du tarif adhérente transmis à une non-adhérente, ou adhésion terminée) */
+  const acheteuse = a.utilisateur_id ? db.prepare("SELECT * FROM utilisateurs WHERE id = ?").get(a.utilisateur_id) : null;
+  const alerteTarif = a.tarif === "adherente" && !adhesionActive(acheteuse);
+  return { ok: true, deja, alerteTarif, tarif: a.tarif || "", nom: a.prenom ? a.prenom + " " + a.nom : a.email, email: a.email, evenement: a.evenement };
 });
 /* Peut donner son avis : événement terminé, et un billet non marqué « absente » */
 const peutDonnerAvis = (uid, evId) => {
@@ -664,7 +680,7 @@ const peutDonnerAvis = (uid, evId) => {
 };
 route("GET", "/api/mes-achats", (req, b, u) => {
   exiger(u);
-  return { achats: achatsDe(u.id), avis: db.prepare("SELECT evenement, note, commentaire, statut FROM avis WHERE utilisateur_id = ?").all(u.id), emailConfirme: !!u.email_confirme };
+  return { achats: achatsDe(u.id), dons: db.prepare("SELECT id, montant, date FROM dons WHERE utilisateur_id = ? ORDER BY date DESC").all(u.id), avis: db.prepare("SELECT evenement, note, commentaire, statut FROM avis WHERE utilisateur_id = ?").all(u.id), emailConfirme: !!u.email_confirme };
 });
 route("POST", "/api/avis", (req, b, u) => {
   exiger(u);
@@ -699,15 +715,31 @@ route("POST", "/api/helloasso", (req, b) => {
   const d = b.data, email = txt(d.payer && d.payer.email, 200).toLowerCase(), slug = txt(d.formSlug, 200);
   if (!emailOk(email)) return { ok: true, ignore: true };
   const type = d.formType === "Membership" ? "adhesion" : d.formType === "Event" ? "billet" : "autre";
-  /* l'événement du site dont le lien de billetterie contient ce formulaire HelloAsso */
-  const liensAdh = db.prepare("SELECT evenement, lien FROM billetterie").all();
-  const ev = slug && (evenementsSite().find((e) => e.billetterie && e.billetterie.indexOf("/" + slug) > -1) || liensAdh.find((l) => l.lien.indexOf("/" + slug) > -1));
-  const evId = ev ? (ev.id || ev.evenement) : "";
+  /* l'événement du site dont le lien de billetterie contient ce formulaire HelloAsso,
+     et le tarif payé : formulaire réservé aux adhérentes (lien saisi par le bureau) ou public */
+  const liensAdh = db.prepare("SELECT evenement, lien FROM billetterie WHERE lien <> ''").all();
+  const evPublic = slug && evenementsSite().find((e) => e.billetterie && e.billetterie.indexOf("/" + slug) > -1);
+  const lienAdh = slug && liensAdh.find((l) => l.lien.indexOf("/" + slug) > -1);
+  const evId = evPublic ? evPublic.id : lienAdh ? lienAdh.evenement : "";
+  const evInfo = evId && evenementSite(evId);
   const v = db.prepare("SELECT id FROM utilisateurs WHERE email = ? AND email_confirme = 1").get(email);
-  const items = Array.isArray(d.items) && d.items.length ? d.items : [{ id: d.id, name: d.formName || slug, amount: d.amount && d.amount.total }];
+  const date = txt(d.date, 10) || aujourdhui();
+  const items = Array.isArray(d.items) && d.items.length ? d.items : [{ id: d.id, name: d.formName || slug, amount: d.amount && d.amount.total, type: d.formType === "Donation" ? "Donation" : "" }];
   items.forEach((it) => {
-    db.prepare("INSERT OR IGNORE INTO achats (utilisateur_id, email, evenement, type, libelle, montant, date, source, reference) VALUES (?, ?, ?, ?, ?, ?, ?, 'helloasso', ?)")
-      .run(v ? v.id : null, email, type === "adhesion" ? "" : evId, type, txt(it.name || d.formName || slug, 200), (Number(it.amount) || 0) / 100, txt(d.date, 10) || new Date().toISOString().slice(0, 10), "ha-" + txt(it.id || d.id, 60));
+    const montant = (Number(it.amount) || 0) / 100, ref = "ha-" + txt(it.id || d.id, 60);
+    /* un don : formulaire de don, ou don ajouté au moment d'acheter un billet */
+    if (d.formType === "Donation" || it.type === "Donation") {
+      db.prepare("INSERT OR IGNORE INTO dons (utilisateur_id, email, montant, date, source, reference) VALUES (?, ?, ?, ?, 'helloasso', ?)").run(v ? v.id : null, email, montant, date, ref);
+      return;
+    }
+    let tarif = "";
+    if (type === "billet") {
+      if (lienAdh && !evPublic) tarif = "adherente";
+      else if (evPublic && !lienAdh) tarif = "normal";
+      else if (evInfo && evInfo.tarifs && !evInfo.tarifs.gratuit) tarif = montant > 0 && montant <= evInfo.tarifs.adherente ? "adherente" : "normal"; // même formulaire : on se fie au montant
+    }
+    db.prepare("INSERT OR IGNORE INTO achats (utilisateur_id, email, evenement, type, libelle, montant, date, source, reference, tarif) VALUES (?, ?, ?, ?, ?, ?, ?, 'helloasso', ?, ?)")
+      .run(v ? v.id : null, email, type === "adhesion" ? "" : evId, type, txt(it.name || d.formName || slug, 200), montant, date, ref, tarif);
   });
   if (v) rattacherAchats(v.id);
   return { ok: true };
@@ -717,7 +749,9 @@ route("POST", "/api/helloasso", (req, b) => {
 route("GET", "/api/admin/participations", (req, b, u) => {
   exiger(u, "admin");
   return {
-    achats: db.prepare("SELECT a.*, u.prenom, u.nom FROM achats a LEFT JOIN utilisateurs u ON u.id = a.utilisateur_id ORDER BY a.date DESC, a.id DESC LIMIT 500").all(),
+    achats: db.prepare("SELECT a.*, u.prenom, u.nom FROM achats a LEFT JOIN utilisateurs u ON u.id = a.utilisateur_id ORDER BY a.date DESC, a.id DESC LIMIT 500").all()
+      .map((a) => Object.assign(a, { alerteTarif: a.tarif === "adherente" && !adhesionActive(a.utilisateur_id ? db.prepare("SELECT * FROM utilisateurs WHERE id = ?").get(a.utilisateur_id) : null) })),
+    dons: db.prepare("SELECT d.*, u.prenom, u.nom FROM dons d LEFT JOIN utilisateurs u ON u.id = d.utilisateur_id ORDER BY d.date DESC, d.id DESC LIMIT 500").all(),
     avis: db.prepare("SELECT a.id, a.evenement, a.note, a.commentaire, a.statut, a.cree_le, u.prenom, u.nom, u.email FROM avis a JOIN utilisateurs u ON u.id = a.utilisateur_id ORDER BY a.cree_le DESC LIMIT 300").all()
   };
 });
@@ -725,14 +759,21 @@ route("POST", "/api/admin/achats", (req, b, u) => {
   exiger(u, "admin");
   const email = txt(b.email, 200).toLowerCase();
   if (!emailOk(email)) throw new Erreur(400, "Adresse e-mail invalide.");
-  const type = ["billet", "adhesion", "autre"].indexOf(b.type) > -1 ? b.type : "billet";
+  const type = ["billet", "adhesion", "autre", "don"].indexOf(b.type) > -1 ? b.type : "billet";
   const evId = type === "billet" ? txt(b.evenement, 60) : "";
   if (type === "billet" && !evenementSite(evId)) throw new Erreur(400, "Choisissez l'événement.");
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : new Date().toISOString().slice(0, 10);
+  const date = dateOk(b.date) ? b.date : aujourdhui();
+  const montant = Math.max(0, Number(b.montant) || 0);
   const v = db.prepare("SELECT id FROM utilisateurs WHERE email = ? AND email_confirme = 1").get(email);
-  db.prepare("INSERT INTO achats (utilisateur_id, email, evenement, type, libelle, montant, date, source, reference, presence) VALUES (?, ?, ?, ?, ?, ?, ?, 'manuel', ?, ?)")
-    .run(v ? v.id : null, email, evId, type, txt(b.libelle, 200) || (evId ? evenementSite(evId).titre : type === "adhesion" ? "Cotisation " + date.slice(0, 4) : "Achat"),
-      Math.max(0, Number(b.montant) || 0), date, "man-" + crypto.randomBytes(8).toString("hex"), ["inscrite", "presente", "absente"].indexOf(b.presence) > -1 ? b.presence : "inscrite");
+  if (type === "don") {
+    if (!montant) throw new Erreur(400, "Indiquez le montant du don.");
+    db.prepare("INSERT INTO dons (utilisateur_id, email, montant, date, source, reference) VALUES (?, ?, ?, ?, 'manuel', ?)").run(v ? v.id : null, email, montant, date, "man-" + crypto.randomBytes(8).toString("hex"));
+    return { ok: true, rattache: !!v };
+  }
+  db.prepare("INSERT INTO achats (utilisateur_id, email, evenement, type, libelle, montant, date, source, reference, presence, tarif) VALUES (?, ?, ?, ?, ?, ?, ?, 'manuel', ?, ?, ?)")
+    .run(v ? v.id : null, email, evId, type, txt(b.libelle, 200) || (evId ? evenementSite(evId).titre : type === "adhesion" ? "Cotisation" : "Achat"),
+      montant, date, "man-" + crypto.randomBytes(8).toString("hex"), ["inscrite", "presente", "absente"].indexOf(b.presence) > -1 ? b.presence : "inscrite",
+      type === "billet" && ["adherente", "normal"].indexOf(b.tarif) > -1 ? b.tarif : "");
   if (v) rattacherAchats(v.id);
   return { ok: true, rattache: !!v };
 });

@@ -284,6 +284,11 @@
           "<td>" + (a.type === "billet" ? '<span class="badge ' + (a.presence === "presente" ? "ok" : a.presence === "absente" ? "past" : "") + '">' + (passe || a.presence !== "inscrite" ? PRESENCE[a.presence] : "À venir") + "</span>" +
             (a.jeton && ev && !passe && window.WB_QR ? ' <button class="btn btn-small btn-ghost" data-billet="' + esc(a.jeton) + '" data-billet-ev="' + ev.id + '">Mon billet</button>' : "") : "") + "</td></tr>";
       });
+      /* les dons rejoignent l'historique, à leur date */
+      var dons = r.dons || [], totalDons = dons.reduce(function (s, d) { return s + d.montant; }, 0);
+      dons.forEach(function (d) { lignes.push({ date: d.date, html: "<tr><td>" + esc(dateFr(d.date)) + "</td><td><b>Don à Women Business</b><br><small>Merci pour votre soutien !</small></td><td>Don</td><td>" + String(d.montant).replace(".", ",") + " €</td><td></td></tr>" }); });
+      lignes = lignes.map(function (l, i) { return typeof l === "string" ? { date: (r.achats[i] || {}).date || "", html: l } : l; })
+        .sort(function (x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : 0; }).map(function (l) { return l.html; });
       contenu.innerHTML = (r.emailConfirme ? "" : '<div class="status-line">Confirmez votre adresse e-mail pour retrouver ici vos billets et votre cotisation. <button class="linkish" data-renvoyer>Renvoyer l\'e-mail de confirmation</button></div>') +
         '<div class="espace-block"><h2>Mes participations et mes avis</h2>' + (passes.length ? '<div class="offers">' + passes.map(function (ev) {
           var a = avis[ev.id];
@@ -292,8 +297,10 @@
               '<div class="offer-admin-bar"><button class="linkish" data-avis-ecrire="' + ev.id + '">Modifier mon avis</button><button class="link-danger" data-avis-suppr="' + ev.id + '">Supprimer</button></div>' :
               '<button class="btn btn-small" data-avis-ecrire="' + ev.id + '">Donner mon avis</button>') + "</article>";
         }).join("") + "</div>" : vide("Après chaque événement auquel vous avez participé, vous pourrez donner votre avis ici.")) + "</div>" +
-        '<div class="espace-block"><h2>Mes achats</h2>' + (lignes.length ? '<div class="table-wrap"><table class="admin-table"><thead><tr><th>Date</th><th>Achat</th><th>Type</th><th>Montant</th><th>Participation</th></tr></thead><tbody>' + lignes.join("") + "</tbody></table></div>" :
-          vide("Vos billets et votre cotisation apparaîtront ici, quelques minutes après votre paiement sur HelloAsso.")) + "</div>";
+        '<div class="espace-block"><h2>Mes achats et mes dons</h2>' + (totalDons ? '<p class="status-line">Vous avez soutenu l\'association à hauteur de <b>' + String(Math.round(totalDons * 100) / 100).replace(".", ",") + " €</b>. Merci !</p>" : "") +
+          (lignes.length ? '<div class="table-wrap"><table class="admin-table"><thead><tr><th>Date</th><th>Achat</th><th>Type</th><th>Montant</th><th>Participation</th></tr></thead><tbody>' + lignes.join("") + "</tbody></table></div>" :
+          vide("Vos billets, votre cotisation et vos dons apparaîtront ici, quelques minutes après votre paiement sur HelloAsso.")) +
+          '<p class="small-muted">Envie de soutenir l\'association ? <a href="association.html#don">Faire un don</a></p></div>';
       contenu._avis = avis;
     }, erreur());
   };
@@ -338,6 +345,17 @@
     }, erreur());
   };
 
+  /* Bureau : les dons reçus, avec le total de l'année en cours */
+  var listeDons = function (dons) {
+    var annee = String(new Date().getFullYear()), total = dons.filter(function (d) { return d.date.slice(0, 4) === annee; }).reduce(function (s, d) { return s + d.montant; }, 0);
+    var euros = function (n) { return String(Math.round(n * 100) / 100).replace(".", ",") + " €"; };
+    return '<div class="espace-block"><h2>Dons</h2>' + (dons.length ? '<p class="status-line"><b>' + euros(total) + "</b> reçus en " + annee + " · " + dons.length + " don" + (dons.length > 1 ? "s" : "") + " au total.</p>" +
+      '<div class="table-wrap"><table class="admin-table"><thead><tr><th>Date</th><th>Donatrice ou donateur</th><th>Montant</th><th></th></tr></thead><tbody>' +
+      dons.map(function (d) {
+        return "<tr><td>" + esc(dateFr(d.date)) + "</td><td>" + (d.prenom ? "<b>" + esc(d.prenom + " " + (d.nom || "")) + "</b><br>" : "") + "<small>" + esc(d.email) + "</small></td><td>" + euros(d.montant) + "</td><td><small>" + (d.source === "helloasso" ? "HelloAsso" : "Saisie manuelle") + "</small></td></tr>";
+      }).join("") + "</tbody></table></div>" : vide("Aucun don pour le moment. Les dons faits sur HelloAsso apparaîtront ici automatiquement.")) + "</div>";
+  };
+
   /* Bureau : participations (achats, présence) et avis */
   VUES.participations = function () {
     API.adminParticipations().then(function (r) {
@@ -345,18 +363,20 @@
       var titre = function (id) { var e = WB.findEvent(id); return e ? e.titre + " · " + WB.fmtDate(e.start) : id; };
       contenu.innerHTML = '<p class="status-line">Les achats HelloAsso arrivent automatiquement (voir la notice de mise en ligne). Ajoutez ici ceux payés autrement (AssoConnect, espèces, virement) : ils sont rattachés au compte qui a la même adresse e-mail.</p>' +
         '<form class="card form achat-form" data-esp="achat" novalidate><h3>Ajouter un achat ou une participation</h3>' +
-          '<div class="row2"><label>E-mail de la personne<input type="email" name="email" required></label><label>Type<select name="type" data-achat-type><option value="billet">Billet</option><option value="adhesion">Cotisation</option><option value="autre">Autre</option></select></label></div>' +
-          '<label data-achat-ev>Événement<select name="evenement">' + evs.map(function (e) { return '<option value="' + e.id + '">' + esc(titre(e.id)) + "</option>"; }).join("") + "</select></label>" +
+          '<div class="row2"><label>E-mail de la personne<input type="email" name="email" required></label><label>Type<select name="type" data-achat-type><option value="billet">Billet</option><option value="adhesion">Cotisation</option><option value="don">Don</option><option value="autre">Autre</option></select></label></div>' +
+          '<div class="row2" data-achat-ev><label>Événement<select name="evenement">' + evs.map(function (e) { return '<option value="' + e.id + '">' + esc(titre(e.id)) + "</option>"; }).join("") + "</select></label>" +
+            '<label>Tarif payé<select name="tarif"><option value="normal">Tarif normal</option><option value="adherente">Tarif adhérente</option></select></label></div>' +
           '<div class="row2"><label>Montant (€)<input type="number" name="montant" min="0" step="0.01" value="0"></label><label>Date du paiement<input type="date" name="date"></label></div>' +
-          '<label>Présence<select name="presence"><option value="inscrite">Inscrite</option><option value="presente">Présente</option><option value="absente">Absente</option></select></label>' +
+          '<label data-achat-ev>Présence<select name="presence"><option value="inscrite">Inscrite</option><option value="presente">Présente</option><option value="absente">Absente</option></select></label>' +
           '<button class="btn" type="submit">Ajouter</button><p class="form-status" role="status"></p></form>' +
         '<div class="espace-block"><h2>Derniers achats</h2>' + (r.achats.length ? '<div class="table-wrap"><table class="admin-table"><thead><tr><th>Date</th><th>Personne</th><th>Achat</th><th>Montant</th><th>Présence</th><th></th></tr></thead><tbody>' +
           r.achats.map(function (a) {
             return "<tr><td>" + esc(dateFr(a.date)) + "</td><td>" + (a.prenom ? "<b>" + esc(a.prenom + " " + (a.nom || "")) + "</b><br>" : "") + "<small>" + esc(a.email) + (a.prenom ? "" : " · pas de compte") + "</small></td>" +
-              "<td>" + esc(a.evenement ? titre(a.evenement) : a.libelle) + "<br><small>" + (a.source === "helloasso" ? "HelloAsso" : "Saisie manuelle") + "</small></td><td>" + (a.montant ? String(a.montant).replace(".", ",") + " €" : "—") + "</td>" +
+              "<td>" + esc(a.evenement ? titre(a.evenement) : a.libelle) + "<br><small>" + (a.source === "helloasso" ? "HelloAsso" : "Saisie manuelle") + "</small> " + badgeTarif(a) + "</td><td>" + (a.montant ? String(a.montant).replace(".", ",") + " €" : "—") + "</td>" +
               "<td>" + (a.type === "billet" ? '<select data-presence="' + a.id + '" aria-label="Présence">' + Object.keys(PRESENCE).map(function (k) { return '<option value="' + k + '"' + (a.presence === k ? " selected" : "") + ">" + PRESENCE[k] + "</option>"; }).join("") + "</select>" : "Cotisation") + "</td>" +
               '<td><button class="link-danger" data-achat-suppr="' + a.id + '">Retirer</button></td></tr>';
           }).join("") + "</tbody></table></div>" : vide("Aucun achat enregistré pour le moment.")) + "</div>" +
+        listeDons(r.dons || []) +
         '<div class="espace-block"><h2>Avis des participantes</h2>' + (r.avis.length ? '<div class="docs-list">' + r.avis.map(function (a) {
           return '<article class="doc"><span class="doc-cat">' + esc(titre(a.evenement)) + "</span><p>" + etoilesHtml(a.note) + " · <b>" + esc((a.prenom || "") + " " + (a.nom || "")) + "</b></p>" + (a.commentaire ? "<p>« " + esc(a.commentaire) + " »</p>" : "") +
             '<div class="offer-admin-bar"><span class="badge ' + (a.statut === "publie" ? "ok" : "past") + '">' + (a.statut === "publie" ? "Publié" : "Masqué") + "</span>" +
@@ -366,6 +386,10 @@
   };
 
   /* Bureau : accueil des participantes le jour J — scan des billets (QR code) et liste des présences */
+  var badgeTarif = function (a) {
+    if (a.tarif !== "adherente") return "";
+    return a.alerteTarif ? '<span class="badge alerte" title="Tarif adhérente payé sans adhésion active">Tarif adhérente · adhésion introuvable</span>' : '<span class="badge tarif-adh">Tarif adhérente</span>';
+  };
   var arretScanner = null, dernierScan = { texte: "", t: 0 };
   var stopScanner = function () { if (arretScanner) { arretScanner(); arretScanner = null; } };
   VUES.pointage = function () {
@@ -394,7 +418,7 @@
         $("#pointage-compte").textContent = presentes + " présente" + (presentes > 1 ? "s" : "") + " sur " + billets.length + " billet" + (billets.length > 1 ? "s" : "");
         $("#pointage-liste").innerHTML = billets.length ? '<div class="table-wrap"><table class="admin-table"><thead><tr><th>Participante</th><th>Billet</th><th>Présence</th></tr></thead><tbody>' +
           billets.sort(function (a, b) { return ((a.prenom || a.email) + "").localeCompare((b.prenom || b.email) + "", "fr"); }).map(function (a) {
-            return "<tr><td><b>" + esc(a.prenom ? a.prenom + " " + (a.nom || "") : a.email) + "</b>" + (a.prenom ? "<br><small>" + esc(a.email) + "</small>" : "") + "</td><td>" + esc(a.libelle || "") + "<br><small>" + (a.montant ? String(a.montant).replace(".", ",") + " €" : "Gratuit") + "</small></td>" +
+            return "<tr><td><b>" + esc(a.prenom ? a.prenom + " " + (a.nom || "") : a.email) + "</b>" + (a.prenom ? "<br><small>" + esc(a.email) + "</small>" : "") + "</td><td>" + esc(a.libelle || "") + "<br><small>" + (a.montant ? String(a.montant).replace(".", ",") + " €" : "Gratuit") + "</small> " + badgeTarif(a) + "</td>" +
               '<td><select data-presence="' + a.id + '" aria-label="Présence">' + Object.keys(PRESENCE).map(function (k) { return '<option value="' + k + '"' + (a.presence === k ? " selected" : "") + ">" + PRESENCE[k] + "</option>"; }).join("") + "</select></td></tr>";
           }).join("") + "</tbody></table></div>" : vide("Aucun billet pour cet événement pour le moment.");
       }, erreur());
@@ -409,6 +433,11 @@
       API.pointage(q.jeton, contenu._pointageEv).then(function (r) {
         if (r.mauvaisEvenement) afficherResultat("non", "Billet d'un autre événement", esc(r.nom) + " · " + esc(r.titre));
         else if (r.deja) afficherResultat("attention", "Déjà accueillie", esc(r.nom) + " a déjà été pointée pour cet événement.");
+        else if (r.alerteTarif) {
+          afficherResultat("attention", "Tarif adhérente à vérifier", esc(r.nom) + (r.email && r.email !== r.nom ? " (" + esc(r.email) + ")" : "") + " a payé le <b>tarif adhérente</b>, mais aucune adhésion active n'est trouvée pour cette adresse." +
+            '<p class="scan-alerte">Demandez sa carte d\'adhérente (QR code dans Mon espace), ou proposez d\'adhérer ou de régler la différence. Présence enregistrée.</p>');
+          if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+        }
         else { afficherResultat("ok", "Bienvenue " + esc(r.nom) + " !", "Présence enregistrée."); if (navigator.vibrate) navigator.vibrate(120); }
         chargerListe();
       }, function (e) { afficherResultat("non", "Billet introuvable", esc(e.message)); });
@@ -576,7 +605,7 @@
     var pres = e.target.closest("[data-presence]");
     if (pres) API.adminPresence(Number(pres.dataset.presence), pres.value).then(function () { toast("Présence enregistrée."); }, erreur());
     var ty = e.target.closest("[data-achat-type]");
-    if (ty) $("[data-achat-ev]", ty.form).hidden = ty.value !== "billet";
+    if (ty) $$("[data-achat-ev]", ty.form).forEach(function (z) { z.hidden = ty.value !== "billet"; });
     var pour = e.target.closest("[data-doc-pour]");
     if (pour) $("[data-doc-partenaire]", pour.form).hidden = pour.value !== "partenaire";
     var fi = e.target.closest("[data-logo-file]");

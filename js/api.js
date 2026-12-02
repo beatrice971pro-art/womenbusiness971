@@ -120,19 +120,24 @@
       achats: [
         { id: 1, utilisateur_id: 1, email: "adherente@demo.fr", evenement: "", type: "adhesion", libelle: "Cotisation · Adhérente", montant: 40, date: ilYa(200), presence: "inscrite" },
         { id: 2, utilisateur_id: 1, email: "adherente@demo.fr", evenement: "conference-2026", type: "billet", libelle: "Conférence Women Business, 4e édition", montant: 0, date: "2026-10-01", presence: "presente" },
-        { id: 3, utilisateur_id: 1, email: "adherente@demo.fr", evenement: "vision-board", type: "billet", libelle: "Vision et objectifs 2027 · tarif adhérente", montant: 15, date: aujourdhui(), presence: "inscrite" },
+        { id: 3, utilisateur_id: 1, email: "adherente@demo.fr", evenement: "vision-board", type: "billet", libelle: "Vision et objectifs 2027 · tarif adhérente", montant: 15, date: aujourdhui(), presence: "inscrite", tarif: "adherente" },
         { id: 4, utilisateur_id: 3, email: "partenaire@demo.fr", evenement: "conference-2026", type: "billet", libelle: "Conférence Women Business, 4e édition", montant: 0, date: "2026-10-02", presence: "presente" },
+        { id: 6, utilisateur_id: null, email: "amie.de.maelys@exemple.fr", evenement: "vision-board", type: "billet", libelle: "Vision et objectifs 2027 · tarif adhérente", montant: 15, date: aujourdhui(), presence: "inscrite", tarif: "adherente" },
         { id: 5, utilisateur_id: 5, email: "sandrine@demo.fr", evenement: "conference-2026", type: "billet", libelle: "Conférence Women Business, 4e édition", montant: 0, date: "2026-10-03", presence: "presente" }
       ],
       avis: [
         { id: 1, utilisateur_id: 5, evenement: "conference-2026", note: 5, commentaire: "Des intervenantes inspirantes et une organisation au top. J'en suis repartie avec trois contacts utiles ! (avis d'exemple)", statut: "publie", cree_le: "2026-10-20" }
+      ],
+      dons: [
+        { id: 1, utilisateur_id: 1, email: "adherente@demo.fr", montant: 20, date: ilYa(30), source: "helloasso" },
+        { id: 2, utilisateur_id: null, email: "donatrice@exemple.fr", montant: 50, date: ilYa(12), source: "manuel" }
       ],
       evenementsPartenaires: [
         { id: 1, partenaire_id: 1, titre: "Atelier maquillage pro (exemple)", description: "Apprendre un maquillage naturel pour vos photos et vos rendez-vous professionnels.", debut: "2027-02-13T10:00", fin: "2027-02-13T12:00", lieu: "Ti Kaz Beauté, Baie-Mahault", tarif: "20 € · -20 % pour les adhérentes", lien: "", statut: "publie" }
       ]
     };
   };
-  var VERSION_DEMO = 5; // à augmenter quand les données d'exemple changent
+  var VERSION_DEMO = 6; // à augmenter quand les données d'exemple changent
   var base = function () {
     var b = lire(DEMO_KEY, null), change = false;
     if (!b || b.version !== VERSION_DEMO) { b = semer(); b.version = VERSION_DEMO; change = true; }
@@ -399,6 +404,7 @@
       return {
         achats: b.achats.filter(function (a) { return a.utilisateur_id === u.id; }).sort(function (a, c) { return a.date < c.date ? 1 : -1; }),
         avis: b.avis.filter(function (a) { return a.utilisateur_id === u.id; }).map(function (a) { return { evenement: a.evenement, note: a.note, commentaire: a.commentaire, statut: a.statut }; }),
+        dons: b.dons.filter(function (d) { return d.utilisateur_id === u.id; }).sort(function (a, c) { return a.date < c.date ? 1 : -1; }),
         emailConfirme: true
       };
     }),
@@ -428,7 +434,8 @@
       var b = base(), u = actuel(b); exiger(u, ["admin"]);
       var qui = function (id) { return b.utilisateurs.filter(function (v) { return v.id === id; })[0] || {}; };
       return {
-        achats: b.achats.slice().sort(function (a, c) { return a.date < c.date ? 1 : -1; }).map(function (a) { var c = JSON.parse(JSON.stringify(a)), v = qui(a.utilisateur_id); c.prenom = v.prenom; c.nom = v.nom; c.source = a.source || "manuel"; return c; }),
+        achats: b.achats.slice().sort(function (a, c) { return a.date < c.date ? 1 : -1; }).map(function (a) { var c = JSON.parse(JSON.stringify(a)), v = qui(a.utilisateur_id); c.prenom = v.prenom; c.nom = v.nom; c.source = a.source || "manuel"; c.alerteTarif = a.tarif === "adherente" && !active(a.utilisateur_id ? v : null); return c; }),
+        dons: b.dons.slice().sort(function (a, c) { return a.date < c.date ? 1 : -1; }).map(function (d) { var c = JSON.parse(JSON.stringify(d)), v = qui(d.utilisateur_id); c.prenom = v.prenom; c.nom = v.nom; return c; }),
         avis: b.avis.map(function (a) { var c = JSON.parse(JSON.stringify(a)), v = qui(a.utilisateur_id); c.prenom = v.prenom; c.nom = v.nom; c.email = v.email; return c; })
       };
     }),
@@ -436,11 +443,17 @@
       var b = base(), u = actuel(b); exiger(u, ["admin"]);
       var email = String(d.email || "").trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Err("Adresse e-mail invalide.");
+      if (d.type === "don") {
+        var mt = Math.max(0, Number(d.montant) || 0); if (!mt) throw Err("Indiquez le montant du don.");
+        var vd = b.utilisateurs.filter(function (x) { return x.email === email; })[0];
+        b.dons.push({ id: ++b.prochainId, utilisateur_id: vd ? vd.id : null, email: email, montant: mt, date: dateOk(d.date) ? d.date : aujourdhui(), source: "manuel" });
+        sauver(b); return { ok: true, rattache: !!vd };
+      }
       var type = ["billet", "adhesion", "autre"].indexOf(d.type) > -1 ? d.type : "billet", ev = type === "billet" ? evSite(d.evenement) : null;
       if (type === "billet" && !ev) throw Err("Choisissez l'événement.");
       var v = b.utilisateurs.filter(function (x) { return x.email === email; })[0];
       var date = /^\d{4}-\d{2}-\d{2}$/.test(d.date || "") ? d.date : aujourdhui();
-      b.achats.push({ id: ++b.prochainId, utilisateur_id: v ? v.id : null, email: email, evenement: ev ? ev.id : "", type: type, libelle: String(d.libelle || "").trim() || (ev ? ev.titre : type === "adhesion" ? "Cotisation " + date.slice(0, 4) : "Achat"), montant: Math.max(0, Number(d.montant) || 0), date: date, presence: d.presence || "inscrite" });
+      b.achats.push({ id: ++b.prochainId, utilisateur_id: v ? v.id : null, email: email, evenement: ev ? ev.id : "", type: type, libelle: String(d.libelle || "").trim() || (ev ? ev.titre : type === "adhesion" ? "Cotisation " + date.slice(0, 4) : "Achat"), montant: Math.max(0, Number(d.montant) || 0), date: date, presence: d.presence || "inscrite", tarif: type === "billet" && ["adherente", "normal"].indexOf(d.tarif) > -1 ? d.tarif : "" });
       if (v && type === "adhesion" && v.role === "adherente") {
         /* un an à partir du paiement, ou prolongation d'un an si l'adhésion court encore */
         var fin = active(v) && v.adhesionFin >= date ? plusUnAn(v.adhesionFin) : plusUnAn(date);
@@ -513,7 +526,7 @@
       var v = b.utilisateurs.filter(function (x) { return x.id === a.utilisateur_id; })[0], nom = v ? v.prenom + " " + v.nom : a.email;
       if (evenement && a.evenement !== evenement) { var e = evSite(a.evenement); return { ok: false, mauvaisEvenement: true, nom: nom, titre: e ? e.titre : a.libelle }; }
       var deja = a.presence === "presente"; a.presence = "presente"; sauver(b);
-      return { ok: true, deja: deja, nom: nom, evenement: a.evenement };
+      return { ok: true, deja: deja, nom: nom, email: a.email, evenement: a.evenement, tarif: a.tarif || "", alerteTarif: a.tarif === "adherente" && !active(v || null) };
     }),
     /* propre au mode démo : se connecter d'un clic avec un compte d'exemple */
     comptesDemo: [

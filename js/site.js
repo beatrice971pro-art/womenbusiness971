@@ -45,11 +45,16 @@
       '<button class="burger" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="nav"><span></span><span></span><span></span></button>' +
     "</div></div></header>");
 
+  /* Bouton de don : formulaire HelloAsso, ou « bientôt » tant que le lien n'est pas renseigné */
+  var boutonDon = function (cls) {
+    return C.don ? '<a class="btn btn-gold ' + cls + '" href="' + esc(C.don) + '" target="_blank" rel="noopener">♥ Faire un don</a>' :
+      '<span class="btn btn-gold ' + cls + ' is-disabled" aria-disabled="true" title="Le formulaire de don ouvre bientôt">♥ Dons bientôt possibles</span>';
+  };
   var socials = [["instagram", "IG", "Instagram"], ["tiktok", "TT", "TikTok"], ["facebook", "FB", "Facebook"], ["linkedin", "in", "LinkedIn"]].filter(function (s) { return C[s[0]]; })
     .map(function (s) { return '<a href="' + esc(C[s[0]]) + '" target="_blank" rel="noopener" aria-label="' + s[2] + '">' + s[1] + "</a>"; }).join("");
   fill("#site-footer",
     '<footer class="site-footer"><div class="wrap footer-grid">' +
-      "<div>" + logo(true) + "<p>" + esc(C.slogan) + '.</p><div class="socials">' + socials + "</div></div>" +
+      "<div>" + logo(true) + "<p>" + esc(C.slogan) + '.</p><div class="socials">' + socials + '</div><a class="footer-don" href="' + (C.don ? esc(C.don) + '" target="_blank" rel="noopener' : "association.html#don") + '">♥ Soutenir l\'association par un don</a></div>' +
       '<div><h4>Le site</h4><ul class="footer-links">' + NAV.concat([["adherer.html", "Adhérer"]]).map(function (n) { return '<li><a href="' + n[0] + '">' + n[1] + "</a></li>"; }).join("") + "</ul></div>" +
       '<div><h4>Contact</h4><ul class="footer-links"><li><a href="mailto:' + esc(C.email) + '">' + esc(C.email) + "</a></li>" + TELS.map(function (t) { return "<li>" + telLink(t) + "</li>"; }).join("") + (C.instagram ? '<li><a href="' + esc(C.instagram) + '" target="_blank" rel="noopener">' + esc(C.instagramNom || "Instagram") + "</a></li>" : "") + "<li>" + esc(C.adresse) + "</li></ul></div>" +
       '<div><h4>La lettre Women Business</h4><p>Nos actualités et les ouvertures d\'inscription, une fois par mois.</p>' +
@@ -136,6 +141,8 @@
   };
 
   pages.association = function () {
+    fill("#don-bouton", boutonDon(""));
+    fill("#don-fiscal", C.recuFiscal ? "Votre don ouvre droit à un reçu fiscal : 66 % de son montant est déductible de vos impôts, dans la limite de 20 % de vos revenus imposables." : "");
     fill("#bureau", C.bureau.map(function (m) {
       var initials = m.nom.split(" ").map(function (w) { return w.charAt(0); }).join("").slice(0, 2);
       return '<article class="member reveal"><div class="avatar">' + (m.photo ? '<img src="' + esc(m.photo) + '" alt="' + esc(m.nom) + '">' : "<span>" + esc(initials) + "</span>") + "</div>" +
