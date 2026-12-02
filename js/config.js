@@ -26,6 +26,12 @@ window.WB_CONFIG = {
   // Lien de paiement en ligne de la cotisation (HelloAsso, SumUp…). Vide = masqué.
   paiementAdhesion: "",
 
+  // Dons ponctuels : lien du formulaire de don HelloAsso. Vide = bouton « bientôt disponible ».
+  don: "",
+  // À COMPLÉTER : passez à true seulement si l'association peut délivrer des reçus fiscaux
+  // (association d'intérêt général, à vérifier auprès des impôts) : le site l'annoncera alors.
+  recuFiscal: false,
+
   // À COMPLÉTER : formules d'adhésion (montants provisoires)
   formules: [
     { nom: "Adhérente", prix: "40 €", periode: "par an", pour: "Entrepreneures, porteuses de projet, indépendantes",

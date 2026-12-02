@@ -131,3 +131,14 @@ sudo crontab -e
 - Chaque **billet** de l'historique a son QR code (*Mes achats et avis › Mon billet*). Le jour J, le bureau ouvre *Accueil et pointage*, choisit l'événement et scanne les billets avec la caméra du téléphone ou de la tablette : la présence est enregistrée (et les doublons ou billets d'un autre événement sont signalés). Saisie du code à la main possible si la caméra n'est pas disponible.
 - La caméra ne fonctionne que sur un site en **HTTPS** (étape certbot ci-dessus).
 - Les QR codes sont fabriqués sur le site, sans service extérieur (bibliothèques libres dans `js/vendor/`).
+
+## Dons ponctuels
+
+- Créez un formulaire de **don** sur HelloAsso, puis collez son lien dans `js/config.js` (champ `don`). Le bouton « Faire un don » apparaît alors sur la page *L'association* et dans le pied de page de tout le site.
+- Les dons arrivent dans l'historique de la donatrice (même adresse e-mail, une fois confirmée) et dans *Mon espace › Participations et avis › Dons* pour le bureau, avec le total de l'année. Un don ajouté au moment d'acheter un billet est aussi reconnu.
+- Dons en espèces ou par virement : le bureau les saisit dans le même onglet (type « Don »).
+- Reçus fiscaux : ne passez `recuFiscal` à `true` que si l'association y a droit (intérêt général). Les reçus eux-mêmes sont délivrés par HelloAsso, si l'option est activée dans votre formulaire.
+
+## Contrôle du tarif adhérente
+
+Le lien HelloAsso du tarif adhérente n'est montré qu'aux adhérentes connectées, mais une adhérente peut le transmettre. Le site repère donc chaque billet payé au tarif adhérente (formulaire réservé ou montant) et, **au scan du billet à l'entrée**, affiche « Tarif adhérente à vérifier » si l'acheteuse n'a pas d'adhésion active. Le bureau peut alors demander la carte d'adhérente, proposer d'adhérer ou de régler la différence. Ces billets sont aussi signalés dans la liste des participations.

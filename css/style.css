@@ -943,3 +943,12 @@ body.sombre .ticket-opt.member { background: #4a1f2e; }
 }
 .scan-repos[hidden] { display: none; }
 .pointage .espace-block { margin-top: 36px; }
+
+/* Dons */
+.footer-don { display: inline-block; margin-top: 16px; color: var(--gold); font-weight: 600; text-decoration: none; font-size: .92rem; }
+.footer-don:hover { text-decoration: underline; }
+.btn.is-disabled { opacity: .6; cursor: not-allowed; pointer-events: none; }
+/* Pointage : alerte de tarif */
+.scan-alerte { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: #fde2e7; border: 2px solid #c62f4b; color: #7a1a2e; font-weight: 600; }
+.badge.tarif-adh { background: #efe3f7; color: #5a2a7a; }
+.badge.alerte { background: #fde2e7; color: #a3243d; }
