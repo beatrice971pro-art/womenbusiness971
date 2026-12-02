@@ -50,11 +50,12 @@
   var definirOnglets = function () {
     if (!user) return [];
     if (user.role === "partenaire") return [["fiche", "Ma fiche"], ["offres", "Mes offres"], ["evenements", "Mes événements"], ["docs", "Kit, bilans, convention"], ["reseau", "Le réseau"], ["achats", "Mes achats et avis"], ["infos", "Mon compte"]];
-    if (user.role === "admin") return [["membres", "Adhésions"], ["partenaires", "Partenaires"], ["participations", "Participations et avis"], ["docs", "Documents"], ["secteurs", "Secteurs"], ["asso", "Offres de l'association"], ["billets", "Billetterie adhérente"], ["reseau", "Vue adhérente"], ["infos", "Mon compte"]];
+    if (user.role === "admin") return [["membres", "Adhésions"], ["pointage", "Accueil et pointage"], ["partenaires", "Partenaires"], ["participations", "Participations et avis"], ["docs", "Documents"], ["secteurs", "Secteurs"], ["asso", "Offres de l'association"], ["billets", "Billetterie adhérente"], ["reseau", "Vue adhérente"], ["infos", "Mon compte"]];
     return [["accueil", "Mon adhésion"], ["reseau", "Offres et partenaires"], ["annuaire", "Annuaire des membres"], ["docs", "Supports et replays"], ["billets", "Mes tarifs événements"], ["achats", "Mes achats et avis"], ["infos", "Ma fiche"]];
   };
   var afficher = function (id) {
     onglet = id;
+    if (typeof stopScanner === "function") stopScanner(); // on coupe la caméra en quittant le pointage
     tabsEl.innerHTML = onglets.map(function (o) { return '<button role="tab" data-onglet="' + o[0] + '" aria-selected="' + (o[0] === id) + '">' + o[1] + "</button>"; }).join("");
     try { history.replaceState(null, "", "#" + id); } catch (e) {}
     contenu.innerHTML = '<p class="small-muted">Chargement…</p>';
@@ -90,8 +91,20 @@
          d ? '<span class="badge">Demande en cours</span><p>Nous avons bien reçu votre demande' + (user.formule ? " (" + esc(user.formule) + ")" : "") + ". Dès réception de votre cotisation, le bureau active votre adhésion : vos avantages apparaîtront ici.</p>" :
          '<span class="badge past">Non adhérente</span><p>Adhérez pour profiter du tarif réduit sur nos événements et des offres de nos partenaires.</p><a class="btn btn-small" href="adherer.html#formulaire">Adhérer</a>') +
       "</section>" +
-      '<section class="dash-card"><h3>Prochain rendez-vous</h3>' + prochain() + "</section></div>";
+      '<section class="dash-card"><h3>Prochain rendez-vous</h3>' + prochain() + "</section></div>" + carteAdherente();
   };
+  /* Carte d'adhérente numérique : les partenaires scannent le QR code pour vérifier l'adhésion */
+  var carteAdherente = function () {
+    if (!a_carte()) return "";
+    return '<section class="carte-adh" aria-label="Ma carte d\'adhérente"><div class="carte-recto">' +
+      '<div class="carte-tete"><img src="img/logo.png" alt="" width="44" height="44"><span>Women <em>Business</em></span></div>' +
+      '<p class="carte-titre">Carte d\'adhérente</p><p class="carte-nom">' + esc(user.prenom + " " + user.nom) + "</p>" +
+      (user.adhesionFin ? '<p class="carte-fin">Valable jusqu\'au ' + esc(dateFr(user.adhesionFin)) + "</p>" : "") +
+      '</div><div class="carte-qr">' + window.WB_QR.svg(window.WB_QR.lien("carte", user.carteJeton), "QR code de ma carte d'adhérente") + "</div></section>" +
+      '<div class="carte-actions"><button class="btn btn-small" data-carte-grand>Afficher en grand</button><button class="linkish" data-carte-nouvelle>Carte perdue ou partagée ? Générer un nouveau QR code</button></div>' +
+      '<p class="small-muted">Présentez ce QR code chez nos partenaires : en le scannant avec leur téléphone, ils voient votre prénom et la validité de votre adhésion, rien d\'autre.</p>';
+  };
+  var a_carte = function () { return user.role === "adherente" && user.adhesionActive && user.carteJeton && window.WB_QR; };
   var prochain = function () {
     var n = WB.upcoming()[0];
     return n ? "<p><b>" + esc(n.titre) + "</b><br>" + esc(WB.fmtLong(n.start)) + '</p><button class="btn btn-ghost btn-small" data-event="' + n.id + '">Programme et billets</button>' : "<p>Le programme arrive bientôt.</p>";
@@ -268,7 +281,8 @@
         if (passe && a.presence !== "absente" && passes.indexOf(ev) < 0) passes.push(ev);
         return "<tr><td>" + esc(dateFr(a.date)) + "</td><td><b>" + esc(ev ? ev.titre : a.libelle) + "</b>" + (ev && a.libelle && a.libelle !== ev.titre ? "<br><small>" + esc(a.libelle) + "</small>" : "") + "</td>" +
           "<td>" + (a.type === "adhesion" ? "Cotisation" : a.type === "billet" ? "Billet" : "Achat") + "</td><td>" + (a.montant ? String(a.montant).replace(".", ",") + " €" : "Gratuit") + "</td>" +
-          "<td>" + (a.type === "billet" ? '<span class="badge ' + (a.presence === "presente" ? "ok" : a.presence === "absente" ? "past" : "") + '">' + (passe || a.presence !== "inscrite" ? PRESENCE[a.presence] : "À venir") + "</span>" : "") + "</td></tr>";
+          "<td>" + (a.type === "billet" ? '<span class="badge ' + (a.presence === "presente" ? "ok" : a.presence === "absente" ? "past" : "") + '">' + (passe || a.presence !== "inscrite" ? PRESENCE[a.presence] : "À venir") + "</span>" +
+            (a.jeton && ev && !passe && window.WB_QR ? ' <button class="btn btn-small btn-ghost" data-billet="' + esc(a.jeton) + '" data-billet-ev="' + ev.id + '">Mon billet</button>' : "") : "") + "</td></tr>";
       });
       contenu.innerHTML = (r.emailConfirme ? "" : '<div class="status-line">Confirmez votre adresse e-mail pour retrouver ici vos billets et votre cotisation. <button class="linkish" data-renvoyer>Renvoyer l\'e-mail de confirmation</button></div>') +
         '<div class="espace-block"><h2>Mes participations et mes avis</h2>' + (passes.length ? '<div class="offers">' + passes.map(function (ev) {
@@ -349,6 +363,68 @@
             '<button class="linkish" data-avis-statut="' + (a.statut === "publie" ? "masque" : "publie") + '" data-id="' + a.id + '">' + (a.statut === "publie" ? "Masquer" : "Publier") + "</button></div></article>";
         }).join("") + "</div>" : vide("Aucun avis pour le moment.")) + "</div>";
     }, erreur());
+  };
+
+  /* Bureau : accueil des participantes le jour J — scan des billets (QR code) et liste des présences */
+  var arretScanner = null, dernierScan = { texte: "", t: 0 };
+  var stopScanner = function () { if (arretScanner) { arretScanner(); arretScanner = null; } };
+  VUES.pointage = function () {
+    stopScanner();
+    var maintenant = Date.now();
+    var evs = (window.WB_EVENTS || []).filter(function (e) { return e.end.getTime() > maintenant - 864e5; }).sort(function (a, b) { return a.start - b.start; });
+    if (!evs.length) evs = (window.WB_EVENTS || []).slice().sort(function (a, b) { return b.start - a.start; });
+    var evId = contenu._pointageEv && evs.some(function (e) { return e.id === contenu._pointageEv; }) ? contenu._pointageEv : evs[0].id;
+    contenu._pointageEv = evId;
+    contenu.innerHTML = '<div class="pointage">' +
+      '<label class="pointage-ev">Événement<select id="pointage-ev">' + evs.map(function (e) { return '<option value="' + e.id + '"' + (e.id === evId ? " selected" : "") + ">" + esc(e.titre + " · " + WB.fmtDate(e.start)) + "</option>"; }).join("") + "</select></label>" +
+      '<div class="scan-zone"><div class="scan-video"><video id="scan-video" playsinline muted></video><div class="scan-cadre" aria-hidden="true"></div><p class="scan-repos" id="scan-repos">Caméra éteinte</p></div>' +
+        '<div class="scan-cote"><button class="btn" id="scan-btn">Scanner les billets</button>' +
+        '<div class="scan-resultat" id="scan-resultat" role="status" aria-live="assertive"><p class="small-muted">Scannez le QR code du billet (sur le téléphone de la participante ou imprimé).</p></div>' +
+        '<form class="pointage-manuel" id="pointage-manuel"><label>Ou saisissez le code du billet<input name="code" autocomplete="off" placeholder="32 caractères sous le QR code"></label><button class="btn btn-ghost btn-small" type="submit">Valider</button></form></div></div>' +
+      '<div class="espace-block"><h2 id="pointage-compte">Participantes</h2><div id="pointage-liste"><p class="small-muted">Chargement…</p></div></div></div>';
+    var resultat = $("#scan-resultat");
+    var afficherResultat = function (etat, titre, detail) {
+      resultat.className = "scan-resultat " + etat;
+      resultat.innerHTML = '<p class="scan-titre">' + titre + "</p>" + (detail ? "<p>" + detail + "</p>" : "");
+    };
+    var chargerListe = function () {
+      API.adminParticipations().then(function (r) {
+        var billets = r.achats.filter(function (a) { return a.type === "billet" && a.evenement === contenu._pointageEv; });
+        var presentes = billets.filter(function (a) { return a.presence === "presente"; }).length;
+        $("#pointage-compte").textContent = presentes + " présente" + (presentes > 1 ? "s" : "") + " sur " + billets.length + " billet" + (billets.length > 1 ? "s" : "");
+        $("#pointage-liste").innerHTML = billets.length ? '<div class="table-wrap"><table class="admin-table"><thead><tr><th>Participante</th><th>Billet</th><th>Présence</th></tr></thead><tbody>' +
+          billets.sort(function (a, b) { return ((a.prenom || a.email) + "").localeCompare((b.prenom || b.email) + "", "fr"); }).map(function (a) {
+            return "<tr><td><b>" + esc(a.prenom ? a.prenom + " " + (a.nom || "") : a.email) + "</b>" + (a.prenom ? "<br><small>" + esc(a.email) + "</small>" : "") + "</td><td>" + esc(a.libelle || "") + "<br><small>" + (a.montant ? String(a.montant).replace(".", ",") + " €" : "Gratuit") + "</small></td>" +
+              '<td><select data-presence="' + a.id + '" aria-label="Présence">' + Object.keys(PRESENCE).map(function (k) { return '<option value="' + k + '"' + (a.presence === k ? " selected" : "") + ">" + PRESENCE[k] + "</option>"; }).join("") + "</select></td></tr>";
+          }).join("") + "</tbody></table></div>" : vide("Aucun billet pour cet événement pour le moment.");
+      }, erreur());
+    };
+    var pointer = function (texte) {
+      var now = Date.now();
+      if (texte === dernierScan.texte && now - dernierScan.t < 3000) return; // même billet encore devant la caméra
+      dernierScan = { texte: texte, t: now };
+      var q = window.WB_QR.lire(texte);
+      if (!q) return afficherResultat("non", "QR code non reconnu", "Ce n'est pas un billet Women Business.");
+      if (q.type === "carte") return afficherResultat("attention", "C'est une carte d'adhérente", "Demandez le billet de l'événement (dans Mon espace › Mes achats et avis).");
+      API.pointage(q.jeton, contenu._pointageEv).then(function (r) {
+        if (r.mauvaisEvenement) afficherResultat("non", "Billet d'un autre événement", esc(r.nom) + " · " + esc(r.titre));
+        else if (r.deja) afficherResultat("attention", "Déjà accueillie", esc(r.nom) + " a déjà été pointée pour cet événement.");
+        else { afficherResultat("ok", "Bienvenue " + esc(r.nom) + " !", "Présence enregistrée."); if (navigator.vibrate) navigator.vibrate(120); }
+        chargerListe();
+      }, function (e) { afficherResultat("non", "Billet introuvable", esc(e.message)); });
+    };
+    $("#pointage-ev").addEventListener("change", function (e) { contenu._pointageEv = e.target.value; chargerListe(); afficherResultat("", "", ""); resultat.innerHTML = '<p class="small-muted">Événement changé : vous pouvez scanner.</p>'; });
+    $("#pointage-manuel").addEventListener("submit", function (e) { e.preventDefault(); var c = e.target.code.value.trim(); if (c) { dernierScan = { texte: "", t: 0 }; pointer(c); e.target.code.value = ""; } });
+    $("#scan-btn").addEventListener("click", function () {
+      var btn = this;
+      if (arretScanner) { stopScanner(); btn.textContent = "Scanner les billets"; $("#scan-repos").hidden = false; return; }
+      btn.textContent = "Arrêter la caméra"; $("#scan-repos").hidden = true;
+      arretScanner = window.WB_QR.scanner($("#scan-video"), pointer, function (err) {
+        stopScanner(); btn.textContent = "Scanner les billets"; $("#scan-repos").hidden = false;
+        afficherResultat("non", "Caméra indisponible", esc(err.message || "Impossible d'ouvrir la caméra.") + " Vous pouvez saisir le code à la main.");
+      });
+    });
+    chargerListe();
   };
 
   /* Bureau : liste des secteurs d'activité proposés dans les fiches */
@@ -545,6 +621,19 @@
     if (e.target.closest("[data-doc-annuler]")) VUES.docsAdmin();
     if ((t = e.target.closest("[data-doc-suppr]")) && confirm("Supprimer ce document du site ? (Le fichier lui-même n'est pas supprimé de votre Drive.)")) API.supprimerDocument(Number(t.dataset.docSuppr)).then(function () { VUES.docsAdmin(); toast("Document retiré."); }, erreur());
     if ((t = e.target.closest("[data-offre-suppr]")) && confirm("Supprimer cette offre ?")) API.supprimerOffre(Number(t.dataset.offreSuppr)).then(function () { listeOffres(); toast("Offre supprimée."); }, erreur());
+    if ((t = e.target.closest("[data-billet]"))) {
+      var evb = WB.findEvent(t.dataset.billetEv), code = t.dataset.billet;
+      WB.openModal('<div class="billet"><p class="eyebrow">Mon billet</p><h2 id="modal-title">' + esc(evb ? evb.titre : "Événement") + "</h2>" +
+        (evb ? '<p class="lead">' + esc(WB.fmtLong(evb.start)) + " · " + WB.fmtHeure(evb.start) + "<br>" + esc(evb.lieu) + "</p>" : "") +
+        '<div class="billet-qr">' + window.WB_QR.svg(window.WB_QR.lien("billet", code), "QR code de mon billet") + "</div>" +
+        '<p class="billet-nom">' + esc(user.prenom + " " + user.nom) + '</p><p class="billet-code">Code : <code>' + esc(code) + "</code></p>" +
+        '<p class="small-muted">Présentez ce QR code à l\'accueil : il est scanné pour enregistrer votre présence. Astuce : faites une capture d\'écran pour l\'avoir même sans connexion.</p>' +
+        '<button class="btn btn-ghost btn-small" onclick="window.print()">Imprimer</button></div>');
+    }
+    if (e.target.closest("[data-carte-grand]") && a_carte()) WB.openModal('<div class="billet carte-grand"><h2 id="modal-title">Ma carte d\'adhérente</h2><p class="billet-nom">' + esc(user.prenom + " " + user.nom) + "</p>" +
+      (user.adhesionFin ? '<p class="lead">Valable jusqu\'au ' + esc(dateFr(user.adhesionFin)) + "</p>" : "") + '<div class="billet-qr">' + window.WB_QR.svg(window.WB_QR.lien("carte", user.carteJeton), "QR code de ma carte d'adhérente") + "</div>" +
+      '<p class="small-muted">Montez la luminosité de votre écran pour faciliter la lecture.</p></div>');
+    if (e.target.closest("[data-carte-nouvelle]") && confirm("Générer un nouveau QR code ? L'ancien ne fonctionnera plus (utile si votre carte a été partagée ou si vous avez perdu votre téléphone).")) API.nouvelleCarte().then(function (r) { user.carteJeton = r.carteJeton; API.definirUtilisateur(user); VUES.accueil(); toast("Nouveau QR code créé. L'ancien ne fonctionne plus."); }, erreur());
     if ((t = e.target.closest("[data-avis-ecrire]"))) { var ev = WB.findEvent(t.dataset.avisEcrire); if (ev) WB.openModal('<div class="account">' + formAvis(ev, (contenu._avis || {})[ev.id]) + "</div>"); }
     if ((t = e.target.closest("[data-avis-suppr]")) && confirm("Supprimer votre avis ?")) API.supprimerAvis(t.dataset.avisSuppr).then(function () { VUES.achats(); toast("Avis supprimé."); }, erreur());
     if ((t = e.target.closest("[data-avis-statut]"))) API.adminAvis(Number(t.dataset.id), t.dataset.avisStatut).then(function () { VUES.participations(); }, erreur());

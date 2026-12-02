@@ -19,6 +19,8 @@
   var plusUnAn = function (iso) { var d = new Date(iso + "T12:00:00Z"); d.setUTCFullYear(d.getUTCFullYear() + 1); return d.toISOString().slice(0, 10); };
   var ilYa = function (jours) { return new Date(Date.now() - jours * 864e5).toISOString().slice(0, 10); };
   var dateOk = function (s) { return /^\d{4}-\d{2}-\d{2}$/.test(s || ""); };
+  /* jeton secret des QR codes (carte d'adhérente, billet) */
+  var jeton = function () { var a = new Uint8Array(16); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); };
 
   /* ---------------- Mode serveur ---------------- */
   var http = function (methode, chemin, corps) {
@@ -77,7 +79,10 @@
     creerEvenement: function (d) { return http("POST", "/api/mes-evenements", d); },
     majEvenement: function (id, d) { return http("PUT", "/api/mes-evenements/" + id, d); },
     supprimerEvenement: function (id) { return http("DELETE", "/api/mes-evenements/" + id, {}); },
-    adminEvenementPartenaire: function (id, statut) { return http("PUT", "/api/admin/evenements-partenaires/" + id, { statut: statut }); }
+    adminEvenementPartenaire: function (id, statut) { return http("PUT", "/api/admin/evenements-partenaires/" + id, { statut: statut }); },
+    verifier: function (type, jeton) { return http("GET", "/api/verifier?" + (type === "billet" ? "b=" : "c=") + encodeURIComponent(jeton)); },
+    nouvelleCarte: function () { return http("POST", "/api/moi/carte", {}); },
+    pointage: function (jeton, evenement) { return http("POST", "/api/admin/pointage", { jeton: jeton, evenement: evenement }); }
   };
 
   /* ---------------- Mode démonstration ---------------- */
@@ -127,8 +132,17 @@
       ]
     };
   };
-  var VERSION_DEMO = 4; // à augmenter quand les données d'exemple changent
-  var base = function () { var b = lire(DEMO_KEY, null); if (!b || b.version !== VERSION_DEMO) { b = semer(); b.version = VERSION_DEMO; ecrire(DEMO_KEY, b); } return b; };
+  var VERSION_DEMO = 5; // à augmenter quand les données d'exemple changent
+  var base = function () {
+    var b = lire(DEMO_KEY, null), change = false;
+    if (!b || b.version !== VERSION_DEMO) { b = semer(); b.version = VERSION_DEMO; change = true; }
+    /* chaque carte d'adhérente et chaque billet reçoit son jeton de QR code */
+    b.utilisateurs.forEach(function (u) { if (u.role === "adherente" && !u.carteJeton) { u.carteJeton = jeton(); change = true; } });
+    b.achats.forEach(function (a) { if (!a.jeton) { a.jeton = jeton(); change = true; } });
+    if (change) ecrire(DEMO_KEY, b);
+    return b;
+  };
+  var nomCourt = function (u) { return (u.prenom || "") + (u.nom ? " " + u.nom.charAt(0).toUpperCase() + "." : ""); };
   var sauver = function (b) { ecrire(DEMO_KEY, b); };
   var actuel = function (b) { var id = lire(DEMO_SESSION, null); return id == null ? null : b.utilisateurs.filter(function (u) { return u.id === id; })[0] || null; };
   var active = function (u) { return !!u && (u.role === "admin" || (u.adhesion === "active" && !!u.adhesionFin && u.adhesionFin >= aujourdhui())); };
@@ -476,6 +490,30 @@
     adminEvenementPartenaire: demo(function (id, statut) {
       var b = base(), u = actuel(b); exiger(u, ["admin"]);
       b.evenementsPartenaires.forEach(function (e) { if (e.id === id) e.statut = statut; }); sauver(b); return { ok: true };
+    }),
+    verifier: demo(function (type, j) {
+      var b = base();
+      if (type === "carte") {
+        var u = b.utilisateurs.filter(function (x) { return x.role === "adherente" && x.carteJeton === j; })[0];
+        return u ? { type: "carte", trouve: true, nom: nomCourt(u), valide: active(u), fin: u.adhesionFin || null } : { type: "carte", trouve: false };
+      }
+      var a = b.achats.filter(function (x) { return x.type === "billet" && x.jeton === j; })[0];
+      if (!a) return { type: "billet", trouve: false };
+      var v = b.utilisateurs.filter(function (x) { return x.id === a.utilisateur_id; })[0], e = evSite(a.evenement);
+      return { type: "billet", trouve: true, nom: v ? nomCourt(v) : "", evenement: a.evenement, titre: e ? e.titre : a.libelle, debut: e ? e.debut : null, passe: evPasse(e), presence: a.presence };
+    }),
+    nouvelleCarte: demo(function () {
+      var b = base(), u = actuel(b); exiger(u, ["adherente"]);
+      u.carteJeton = jeton(); sauver(b); return { carteJeton: u.carteJeton };
+    }),
+    pointage: demo(function (j, evenement) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      var a = b.achats.filter(function (x) { return x.type === "billet" && x.jeton === String(j || "").toLowerCase(); })[0];
+      if (!a) throw Err("Billet introuvable.");
+      var v = b.utilisateurs.filter(function (x) { return x.id === a.utilisateur_id; })[0], nom = v ? v.prenom + " " + v.nom : a.email;
+      if (evenement && a.evenement !== evenement) { var e = evSite(a.evenement); return { ok: false, mauvaisEvenement: true, nom: nom, titre: e ? e.titre : a.libelle }; }
+      var deja = a.presence === "presente"; a.presence = "presente"; sauver(b);
+      return { ok: true, deja: deja, nom: nom, evenement: a.evenement };
     }),
     /* propre au mode démo : se connecter d'un clic avec un compte d'exemple */
     comptesDemo: [

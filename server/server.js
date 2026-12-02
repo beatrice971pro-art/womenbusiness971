@@ -131,6 +131,19 @@ if (!db.prepare("SELECT COUNT(*) n FROM secteurs").get().n) {
     .forEach((n) => db.prepare("INSERT INTO secteurs (nom) VALUES (?)").run(n));
 }
 
+/* QR codes : un jeton secret (impossible à deviner) par carte d'adhérente et par billet */
+if (colonnes.indexOf("carte_jeton") < 0) db.exec("ALTER TABLE utilisateurs ADD COLUMN carte_jeton TEXT");
+if (db.prepare("PRAGMA table_info(achats)").all().every((c) => c.name !== "jeton")) db.exec("ALTER TABLE achats ADD COLUMN jeton TEXT");
+db.exec(`
+  UPDATE utilisateurs SET carte_jeton = lower(hex(randomblob(16))) WHERE carte_jeton IS NULL;
+  UPDATE achats SET jeton = lower(hex(randomblob(16))) WHERE jeton IS NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_carte_jeton ON utilisateurs(carte_jeton);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_achat_jeton ON achats(jeton);
+  CREATE TRIGGER IF NOT EXISTS carte_jeton_auto AFTER INSERT ON utilisateurs WHEN NEW.carte_jeton IS NULL
+    BEGIN UPDATE utilisateurs SET carte_jeton = lower(hex(randomblob(16))) WHERE id = NEW.id; END;
+  CREATE TRIGGER IF NOT EXISTS achat_jeton_auto AFTER INSERT ON achats WHEN NEW.jeton IS NULL
+    BEGIN UPDATE achats SET jeton = lower(hex(randomblob(16))) WHERE id = NEW.id; END;
+`);
 /* Ce qu'une adhérente montre dans l'annuaire (par défaut : prénom et nom, entreprise, secteurs, ville, présentation, liens, e-mail) */
 const AFFICHAGE_DEFAUT = { nom: "complet", email: true, telephone: false, entreprise: true, secteurs: true, ville: true, presentation: true, site: true, instagram: true };
 const affichageDe = (u) => { let a = {}; try { a = JSON.parse(u.affichage || "{}") || {}; } catch (e) {} return Object.assign({}, AFFICHAGE_DEFAUT, a); };
@@ -255,7 +268,8 @@ const profil = (u) => {
   const p = { id: u.id, email: u.email, role: u.role, prenom: u.prenom, nom: u.nom, telephone: u.telephone, entreprise: u.entreprise,
     adhesion: u.adhesion, formule: u.formule, adhesionDebut: u.adhesion_debut || null, adhesionFin: u.adhesion_fin || null, adhesionActive: adhesionActive(u),
     annuaire: !!u.annuaire, activite: u.activite, presentation: u.presentation, ville: u.ville, site: u.site, instagram: u.instagram,
-    pseudo: u.pseudo || "", secteurs: secteursDe(u), affichage: affichageDe(u), emailConfirme: !!u.email_confirme };
+    pseudo: u.pseudo || "", secteurs: secteursDe(u), affichage: affichageDe(u), emailConfirme: !!u.email_confirme,
+    carteJeton: u.role === "adherente" ? (db.prepare("SELECT carte_jeton FROM utilisateurs WHERE id = ?").get(u.id) || {}).carte_jeton : null };
   if (u.role === "partenaire") p.partenaire = db.prepare("SELECT * FROM partenaires WHERE utilisateur_id = ?").get(u.id) || null;
   return p;
 };
@@ -602,7 +616,47 @@ route("GET", "/api/annuaire", (req, b, u) => {
 });
 
 /* ---------- Achats, participations et avis ---------- */
-const achatsDe = (uid) => db.prepare("SELECT id, evenement, type, libelle, montant, date, presence FROM achats WHERE utilisateur_id = ? ORDER BY date DESC, id DESC").all(uid);
+const achatsDe = (uid) => db.prepare("SELECT id, evenement, type, libelle, montant, date, presence, CASE WHEN type = 'billet' THEN jeton END AS jeton FROM achats WHERE utilisateur_id = ? ORDER BY date DESC, id DESC").all(uid);
+
+/* ---------- QR codes : vérification publique et pointage à l'entrée ---------- */
+const nomCourt = (u) => (u.prenom || "") + (u.nom ? " " + u.nom.charAt(0).toUpperCase() + "." : ""); // « Léa T. » : le minimum pour reconnaître la personne
+const jetonOk = (j) => /^[a-f0-9]{32}$/.test(j || "");
+/* Ce que voit un partenaire (ou n'importe qui) qui scanne une carte ou un billet */
+route("GET", "/api/verifier", (req) => {
+  const q = new URL(req.url, "http://x").searchParams, c = q.get("c"), bj = q.get("b");
+  if (jetonOk(c)) {
+    const u = db.prepare("SELECT * FROM utilisateurs WHERE carte_jeton = ? AND role = 'adherente'").get(c);
+    if (!u) return { type: "carte", trouve: false };
+    return { type: "carte", trouve: true, nom: nomCourt(u), valide: adhesionActive(u), fin: u.adhesion_fin || null };
+  }
+  if (jetonOk(bj)) {
+    const a = db.prepare("SELECT a.*, u.prenom, u.nom FROM achats a LEFT JOIN utilisateurs u ON u.id = a.utilisateur_id WHERE a.jeton = ? AND a.type = 'billet'").get(bj);
+    if (!a) return { type: "billet", trouve: false };
+    const e = evenementSite(a.evenement);
+    return { type: "billet", trouve: true, nom: a.prenom ? nomCourt(a) : "", evenement: a.evenement, titre: e ? e.titre : a.libelle, debut: e ? e.debut : null, passe: e ? estPasse(e) : false, presence: a.presence };
+  }
+  throw new Erreur(400, "QR code non reconnu.");
+});
+/* Une carte perdue ou partagée : l'adhérente en génère une nouvelle, l'ancienne ne marche plus */
+route("POST", "/api/moi/carte", (req, b, u) => {
+  exiger(u, "adherente");
+  db.prepare("UPDATE utilisateurs SET carte_jeton = lower(hex(randomblob(16))) WHERE id = ?").run(u.id);
+  return { carteJeton: db.prepare("SELECT carte_jeton FROM utilisateurs WHERE id = ?").get(u.id).carte_jeton };
+});
+/* Pointage à l'entrée (bureau) : le billet scanné passe en « présente » */
+route("POST", "/api/admin/pointage", (req, b, u) => {
+  exiger(u, "admin");
+  const j = txt(b.jeton, 64).toLowerCase();
+  const a = jetonOk(j) && db.prepare("SELECT a.*, u.prenom, u.nom FROM achats a LEFT JOIN utilisateurs u ON u.id = a.utilisateur_id WHERE a.jeton = ? AND a.type = 'billet'").get(j);
+  if (!a) throw new Erreur(404, "Billet introuvable.");
+  if (b.evenement && a.evenement !== b.evenement) {
+    const e = evenementSite(a.evenement);
+    return { ok: false, mauvaisEvenement: true, nom: a.prenom ? a.prenom + " " + a.nom : a.email, titre: e ? e.titre : a.libelle };
+  }
+  const deja = a.presence === "presente";
+  if (!deja) db.prepare("UPDATE achats SET presence = 'presente' WHERE id = ?").run(a.id);
+  return { ok: true, deja, nom: a.prenom ? a.prenom + " " + a.nom : a.email, evenement: a.evenement };
+});
 /* Peut donner son avis : événement terminé, et un billet non marqué « absente » */
 const peutDonnerAvis = (uid, evId) => {
   const e = evenementSite(evId);
