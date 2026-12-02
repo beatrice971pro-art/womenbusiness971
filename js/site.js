@@ -24,8 +24,8 @@
   var isPast = function (e) { return e.end < now(); };
   var upcoming = function () { return EVENTS.filter(function (e) { return !isPast(e); }).sort(function (a, b) { return a.start - b.start; }); };
   var findEvent = function (id) { return EVENTS.filter(function (x) { return x.id === id; })[0]; };
-  var tarifTexte = function (e) { return e.tarifs.gratuit ? "Gratuit" : e.tarifs.adherente + " € adhérentes · " + e.tarifs.nonAdherente + " € non-adhérentes"; };
-  var tarifCourt = function (e) { return e.tarifs.gratuit ? "Gratuit" : "dès " + e.tarifs.adherente + " €"; };
+  var tarifTexte = function (e) { return e.tarifs.surInvitation ? "Sur invitation" : e.tarifs.gratuit ? "Gratuit" : e.tarifs.adherente + " € adhérentes · " + e.tarifs.nonAdherente + " € non-adhérentes"; };
+  var tarifCourt = function (e) { return e.tarifs.surInvitation ? "Sur invitation" : e.tarifs.gratuit ? "Gratuit" : "dès " + e.tarifs.adherente + " €"; };
 
   /* ---------- En-tête et pied de page communs ---------- */
   var NAV = [["index.html", "Accueil", "accueil"], ["association.html", "L'association", "association"], ["actualites.html", "Actualités", "actualites"], ["agenda.html", "Agenda", "agenda"], ["partenaires.html", "Partenaires", "partenaires"], ["contact.html", "Contact", "contact"]];
@@ -75,7 +75,7 @@
     return '<button class="event reveal' + (isPast(e) ? " past" : "") + '" data-event="' + e.id + '" data-cat="' + e.categorie + '">' +
       '<div class="event-top"><div class="event-date"><b>' + dayNum(e.start) + "</b><span>" + MOIS[monthIdx(e.start)] + '</span></div><span class="event-type">' + esc(e.type) + "</span></div>" +
       '<div class="event-body"><h3>' + esc(e.titre) + '</h3><p class="event-sub">' + esc(e.sousTitre) + "</p>" +
-      '<div class="event-foot"><span>' + fmtHeure(e.start) + " · <strong>" + tarifCourt(e) + "</strong></span>" + badge + "</div></div></button>";
+      '<div class="event-foot"><span>' + (e.horaires === false ? MOIS[monthIdx(e.start)] + " " + e.start.getFullYear() : fmtHeure(e.start)) + " · <strong>" + tarifCourt(e) + "</strong></span>" + badge + "</div></div></button>";
   };
   var rgpd = function (txt) { return '<label class="check"><input type="checkbox" name="rgpd" required> ' + txt + "</label>"; };
 
@@ -255,6 +255,19 @@
       });
     });
     render("tous");
+    /* Événements organisés par nos partenaires (validés par le bureau) */
+    if (API) API.pret.then(function () { return API.evenementsPartenaires(); }).then(function (liste) {
+      var zone = $("#partner-events"); if (!zone || !liste.length) return;
+      zone.hidden = false;
+      fill("#partner-events-list", liste.map(function (ev) {
+        var d = new Date(ev.debut + ":00-04:00");
+        return '<article class="event partner-event reveal"><div class="event-top"><div class="event-date"><b>' + dayNum(d) + "</b><span>" + MOIS[monthIdx(d)] + '</span></div><span class="event-type">' + esc(ev.partenaire) + "</span></div>" +
+          '<div class="event-body"><h3>' + esc(ev.titre) + '</h3><p class="event-sub">' + esc(fmtLong(d)) + " · " + fmtHeure(d) + (ev.lieu ? "<br>" + esc(ev.lieu) : "") + "</p>" +
+          (ev.description ? "<p>" + esc(ev.description) + "</p>" : "") +
+          '<div class="event-foot"><span>' + (ev.tarif ? "<strong>" + esc(ev.tarif) + "</strong>" : "") + "</span>" + (ev.lien ? '<a href="' + esc(ev.lien) + '" target="_blank" rel="noopener">En savoir plus →</a>' : "") + "</div></div></article>";
+      }).join(""));
+      observeReveal();
+    }, function () {});
     fill("#awards-list", AWARDS.map(function (a) { return '<article class="award reveal"><div class="trophy" aria-hidden="true">★</div><h3>' + esc(a.titre) + "</h3><p>" + esc(a.texte) + "</p></article>"; }).join(""));
     if (location.hash.indexOf("#evenement-") === 0) openEvent(location.hash.replace("#evenement-", ""));
   };
@@ -302,13 +315,14 @@
     if (e.accessibilite) extra += '<div class="callout"><strong>Accessibilité :</strong> ' + esc(e.accessibilite) + "</div>";
     var inclus = e.tarifs.inclus.charAt(0).toUpperCase() + e.tarifs.inclus.slice(1);
     return '<div class="m-head"><p class="eyebrow">' + esc(e.type) + " · " + esc(fmtLong(e.start)) + '</p><h2 id="modal-title">' + esc(e.titre) + '</h2><p class="lead">' + esc(e.sousTitre) + ". " + esc(e.accroche) + "</p></div>" +
-      '<div class="m-meta"><div><span>Horaire</span>' + fmtHeure(e.start) + " à " + fmtHeure(e.end) + "</div><div><span>Lieu" + (e.confirme ? "" : " pressenti") + "</span>" + esc(e.lieu) +
-      "</div><div><span>Places</span>" + e.places + " maximum</div><div><span>Tarif</span>" + tarifTexte(e) + "</div></div>" +
-      '<p class="small-muted">' + esc(inclus) + "." + (e.intervenantes ? " " + esc(e.intervenantes) + "." : " Intervenantes annoncées prochainement.") + "</p>" + extra +
-      '<h3>Au programme</h3><ol class="timeline">' + e.deroule.map(function (d) { return "<li><b>" + esc(d[0]) + "</b>" + esc(d[1]) + "</li>"; }).join("") + "</ol>" +
-      '<div class="callout"><strong>Vous repartez avec :</strong> ' + esc(e.offert) + "</div>" +
-      '<div class="m-actions"><button class="btn btn-ghost btn-small" data-ics="' + e.id + '">＋ Ajouter à mon agenda</button><button class="btn btn-ghost btn-small" data-share="' + e.id + '">Partager</button></div>' +
-      (closed ? '<p class="callout" style="margin-top:20px">' + (past ? "Cet événement est terminé. Merci à toutes les participantes !" : "Complet ! Écrivez-nous pour être sur liste d'attente.") + "</p>" :
+      '<div class="m-meta">' + (e.horaires === false ? "" : "<div><span>Horaire</span>" + fmtHeure(e.start) + " à " + fmtHeure(e.end) + "</div>") + "<div><span>Lieu" + (e.confirme ? "" : " pressenti") + "</span>" + esc(e.lieu) +
+      "</div>" + (e.places ? "<div><span>Places</span>" + e.places + " maximum</div>" : "") + "<div><span>Tarif</span>" + tarifTexte(e) + "</div></div>" +
+      '<p class="small-muted">' + esc(inclus) + "." + (e.intervenantes ? " " + esc(e.intervenantes) + "." : past ? "" : " Intervenantes annoncées prochainement.") + "</p>" + extra +
+      (e.deroule && e.deroule.length ? '<h3>Au programme</h3><ol class="timeline">' + e.deroule.map(function (d) { return "<li><b>" + esc(d[0]) + "</b>" + esc(d[1]) + "</li>"; }).join("") + "</ol>" : "") +
+      (e.offert ? '<div class="callout"><strong>Vous repartez avec :</strong> ' + esc(e.offert) + "</div>" : "") +
+      (past ? "" : '<div class="m-actions"><button class="btn btn-ghost btn-small" data-ics="' + e.id + '">＋ Ajouter à mon agenda</button><button class="btn btn-ghost btn-small" data-share="' + e.id + '">Partager</button></div>') +
+      (closed ? '<p class="callout" style="margin-top:20px">' + (past ? "Cet événement est terminé. Merci à toutes les participantes !" : "Complet ! Écrivez-nous pour être sur liste d'attente.") + "</p>" +
+        (past ? '<section class="avis-zone"><h3>Avis des participantes</h3><div data-avis="' + e.id + '"><p class="small-muted">Chargement…</p></div></section>' : "") :
       '<section class="ticket"><h3>Billetterie</h3><div class="ticket-row">' +
         '<div class="ticket-opt"><span>' + (e.tarifs.gratuit ? "Entrée" : "Tarif normal") + "</span><b>" + (e.tarifs.gratuit ? "Gratuit" : e.tarifs.nonAdherente + " €") + "</b>" +
           (e.billetterie ? '<a class="btn" href="' + esc(e.billetterie) + '" target="_blank" rel="noopener">' + (e.tarifs.gratuit ? "Réserver ma place" : "Acheter mon billet") + "</a>" : '<p class="small-muted">Billetterie en ligne bientôt ouverte : pré-inscrivez-vous ci-dessous.</p>') + "</div>" +
@@ -324,7 +338,7 @@
         '<p class="small-muted" style="margin:0">Votre place est confirmée par e-mail avec les modalités de paiement. Pas encore adhérente ? <a href="adherer.html">Adhérez</a> pour profiter du tarif réduit.</p></form>'));
   };
 
-  /* Tarif adhérente : visible seulement une fois connectée avec une adhésion à jour */
+  /* Tarif adhérente : visible seulement une fois connectée avec une adhésion active */
   var API = window.WB_API;
   var memberTicket = function (e, box) {
     if (!box || !API) return;
@@ -355,6 +369,14 @@
     openModal(eventHtml(e));
     var box = $("[data-member-ticket]", modalContent);
     if (box && API) API.charge.then(function () { memberTicket(e, box); });
+    var zoneAvis = $("[data-avis]", modalContent);
+    if (zoneAvis && API) API.pret.then(function () { return API.avisEvenement(e.id); }).then(function (r) {
+      var etoiles = function (n) { return '<span class="stars" aria-label="' + n + ' sur 5">' + "★★★★★".slice(0, n) + '<span class="off">' + "★★★★★".slice(n) + "</span></span>"; };
+      zoneAvis.innerHTML = (r.avis.length ? '<p class="avis-moyenne">' + etoiles(Math.round(r.moyenne)) + " <b>" + String(r.moyenne).replace(".", ",") + "/5</b> · " + r.avis.length + " avis</p>" +
+        r.avis.map(function (a) { return '<blockquote class="avis">' + etoiles(a.note) + (a.commentaire ? "<p>" + esc(a.commentaire) + "</p>" : "") + "<cite>" + esc(a.auteur) + "</cite></blockquote>"; }).join("") :
+        '<p class="small-muted">Pas encore d\'avis sur cet événement.</p>') +
+        '<p class="small-muted">Vous y étiez ? <a href="espace.html#achats">Donnez votre avis depuis votre espace</a>.</p>';
+    }, function () { zoneAvis.innerHTML = '<p class="small-muted">Avis indisponibles pour le moment.</p>'; });
     if (PAGE === "agenda") history.replaceState(null, "", "#evenement-" + id);
   };
 
@@ -366,7 +388,7 @@
       rgpd("J'accepte que ces informations soient utilisées pour la sélection des Women Business Awards.") + '<button class="btn" type="submit">Envoyer la proposition</button><p class="form-status" role="status"></p></form>',
     mentions: '<h2 id="modal-title">Mentions légales</h2><p><strong>Éditeur :</strong> association Women Business, association loi 1901' + (C.siret ? " (" + esc(C.siret) + ")" : "") + ", " + esc(C.adresse) + ". Contact : " + esc(C.email) + ".</p>" +
       "<p><strong>Données personnelles :</strong> les informations envoyées par les formulaires servent uniquement à traiter votre demande (inscription, adhésion, contact, partenariat, lettre d'information). Elles ne sont ni vendues ni cédées, et sont conservées le temps nécessaire. Vous pouvez demander leur consultation, leur correction ou leur suppression en écrivant à " + esc(C.email) + ".</p>" +
-      "<p><strong>Espace membres et annuaire :</strong> votre compte est hébergé par l'association. Votre fiche n'apparaît dans l'annuaire des membres qu'avec votre accord explicite, n'est visible que des adhérentes à jour de leur cotisation, et peut être retirée à tout moment depuis Mon espace. Vous pouvez supprimer votre compte vous-même à tout moment.</p>" +
+      "<p><strong>Espace membres et annuaire :</strong> votre compte est hébergé par l'association. Votre fiche n'apparaît dans l'annuaire des membres qu'avec votre accord explicite, n'est visible que des adhérentes, et peut être retirée à tout moment depuis Mon espace. Vous pouvez supprimer votre compte vous-même à tout moment.</p>" +
       "<p><strong>Droit à l'image :</strong> des photos et vidéos sont prises pendant les événements pour nos réseaux. Vous pouvez le refuser à l'accueil de chaque événement.</p><p><strong>Cookies :</strong> ce site n'utilise aucun cookie de suivi.</p>"
   };
 

@@ -825,3 +825,57 @@ body.sombre .ticket-opt.member { background: #4a1f2e; }
 .docs-list { display: grid; gap: 12px; }
 .doc .offer-foot a { font-weight: 600; color: var(--berry); }
 .form [hidden] { display: none !important; }
+
+/* Fiche adhérente : secteurs, visibilité */
+.secteurs-choix { border: 0; padding: 0; margin: 0; }
+.secteurs-choix legend { font-size: .88rem; font-weight: 500; color: var(--plum); margin-bottom: 8px; padding: 0; }
+.secteurs-choix legend small { color: var(--muted); font-weight: 400; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px; }
+.form .check-pill { display: inline-flex; position: relative; cursor: pointer; }
+.form .check-pill input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.check-pill span { display: inline-block; padding: .4em .9em; border-radius: 999px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font-weight: 500; font-size: .86rem; transition: background .15s, border-color .15s; }
+.check-pill input:checked + span { background: var(--plum); border-color: var(--plum); color: #fff; }
+.check-pill input:checked + span::before { content: "✓ "; }
+.check-pill input:focus-visible + span { outline: 3px solid var(--gold-2); outline-offset: 2px; }
+
+/* Annuaire */
+.annuaire-filtres { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+.annuaire-filtres .search input { min-width: 280px; }
+.select-filtre select { font: inherit; padding: .6em 1em; border-radius: 999px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 .6em; }
+.tag-secteur { font-size: .75rem; font-weight: 600; padding: .2em .7em; border-radius: 999px; background: var(--sand); color: var(--plum); }
+
+/* Avis */
+.stars { color: var(--gold-2); letter-spacing: .08em; font-size: 1.05rem; }
+.stars .off { color: var(--line); }
+.avis-zone { margin-top: 24px; }
+.avis-moyenne { font-size: 1rem; }
+.avis { margin: 0 0 12px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.avis p { margin: .4em 0; }
+.avis cite { font-style: normal; font-weight: 600; color: var(--plum); font-size: .88rem; }
+.note-choix { border: 0; padding: 0; margin: 0; display: flex; gap: 4px; flex-direction: row-reverse; justify-content: flex-end; }
+.note-choix legend { font-size: .88rem; font-weight: 500; color: var(--plum); margin-bottom: 6px; padding: 0; width: 100%; }
+.form .note-choix label { display: inline-block; cursor: pointer; }
+.form .note-choix input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.note-choix span[aria-hidden] { font-size: 2.2rem; color: var(--line); transition: color .1s; }
+.note-choix label:hover span[aria-hidden], .note-choix label:hover ~ label span[aria-hidden], .note-choix input:checked + span, .note-choix label:has(input:checked) ~ label span[aria-hidden] { color: var(--gold-2); }
+.note-choix input:focus-visible + span { outline: 3px solid var(--gold-2); border-radius: 6px; }
+.avis-carte .btn { align-self: flex-start; margin-top: 6px; }
+
+/* Bureau : participations, secteurs, adresses */
+.achat-form { max-width: 720px; margin-bottom: 8px; box-shadow: none; }
+.achat-form [hidden] { display: none !important; }
+.non-confirme { color: #a3243d; }
+.linkish.small { font-size: .8rem; }
+.secteur-ajout { grid-template-columns: 1fr auto; align-items: end; margin-bottom: 16px; box-shadow: none; }
+.secteur-ajout .form-status { grid-column: 1 / -1; }
+.secteurs-liste { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.secteur-ligne { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.secteur-ligne input { flex: 1; min-width: 180px; font: inherit; border: 1.5px solid transparent; border-radius: 8px; padding: .4em .6em; background: transparent; color: var(--ink); }
+.secteur-ligne input:focus { outline: none; border-color: var(--berry); background: var(--cream); }
+.secteur-ligne .form-status { flex-basis: 100%; margin: 0; }
+.secteur-ligne .form-status:empty { display: none; }
+.partner-event { cursor: default; }
+.partner-event .event-body p:not(.event-sub) { color: var(--muted); font-size: .92rem; }
+.partner-event .event-foot a { font-weight: 600; color: var(--berry); }
+@media (max-width: 560px) { .annuaire-filtres .search input { min-width: 0; } .annuaire-filtres > * { flex: 1 1 100%; } .select-filtre select { width: 100%; } }

@@ -8,7 +8,7 @@
    - billetterie : lien public HelloAsso ou AssoConnect, au TARIF NORMAL.
      Le lien au tarif adhérente ne se met PAS ici (tout le monde pourrait
      le lire) : le bureau le saisit dans Mon espace > Administration,
-     et seules les adhérentes à jour le voient.
+     et seules les adhérentes le voient.
      Tant que billetterie est vide, le site propose une pré-inscription.
    ========================================================= */
 window.WB_EVENTS = [
@@ -209,6 +209,26 @@ window.WB_EVENTS = [
       ["22 h 45", "Soirée dansante"]
     ],
     offert: "Un sac cadeau des sponsors et votre photo du photocall imprimée sur place."
+  },
+
+  /* ----- Événements passés : on les garde pour l'historique des participantes et leurs avis ----- */
+  {
+    id: "conference-2026",
+    type: "Conférence",
+    categorie: "phare",
+    titre: "Conférence Women Business",
+    sousTitre: "4e édition · « Née pour impacter »",
+    debut: "2026-10-17T00:00", fin: "2026-10-17T23:59",
+    horaires: false, // heure non renseignée : le site n'affiche pas d'horaire
+    lieu: "Le Sensoriel, Baie-Mahault",
+    confirme: true, complet: false,
+    places: 0,
+    billetterie: "",
+    tarifs: { surInvitation: true, inclus: "événement privé, sur invitation" },
+    intervenantes: "",
+    accroche: "Le rendez-vous des femmes d'aujourd'hui et de demain, pour échanger, créer des opportunités et avancer ensemble.",
+    deroule: [],
+    offert: ""
   }
 ];
 
