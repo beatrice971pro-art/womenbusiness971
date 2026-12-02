@@ -53,7 +53,27 @@
     documents: function () { return http("GET", "/api/documents").then(function (r) { return r.documents; }); },
     creerDocument: function (d) { return http("POST", "/api/admin/documents", d); },
     majDocument: function (id, d) { return http("PUT", "/api/admin/documents/" + id, d); },
-    supprimerDocument: function (id) { return http("DELETE", "/api/admin/documents/" + id, {}); }
+    supprimerDocument: function (id) { return http("DELETE", "/api/admin/documents/" + id, {}); },
+    renvoyerConfirmation: function () { return http("POST", "/api/moi/confirmation", {}); },
+    secteurs: function () { return http("GET", "/api/secteurs").then(function (r) { return r.secteurs; }); },
+    creerSecteur: function (nom) { return http("POST", "/api/admin/secteurs", { nom: nom }); },
+    majSecteur: function (id, nom) { return http("PUT", "/api/admin/secteurs/" + id, { nom: nom }); },
+    supprimerSecteur: function (id) { return http("DELETE", "/api/admin/secteurs/" + id, {}); },
+    mesAchats: function () { return http("GET", "/api/mes-achats"); },
+    donnerAvis: function (evenement, note, commentaire) { return http("POST", "/api/avis", { evenement: evenement, note: note, commentaire: commentaire }); },
+    supprimerAvis: function (evenement) { return http("DELETE", "/api/avis", { evenement: evenement }); },
+    avisEvenement: function (evenement) { return http("GET", "/api/avis?evenement=" + encodeURIComponent(evenement)); },
+    adminParticipations: function () { return http("GET", "/api/admin/participations"); },
+    adminAjouterAchat: function (d) { return http("POST", "/api/admin/achats", d); },
+    adminPresence: function (id, presence) { return http("PUT", "/api/admin/achats/" + id, { presence: presence }); },
+    adminSupprimerAchat: function (id) { return http("DELETE", "/api/admin/achats/" + id, {}); },
+    adminAvis: function (id, statut) { return http("PUT", "/api/admin/avis/" + id, { statut: statut }); },
+    evenementsPartenaires: function () { return http("GET", "/api/evenements-partenaires").then(function (r) { return r.evenements; }); },
+    mesEvenements: function () { return http("GET", "/api/mes-evenements").then(function (r) { return r.evenements; }); },
+    creerEvenement: function (d) { return http("POST", "/api/mes-evenements", d); },
+    majEvenement: function (id, d) { return http("PUT", "/api/mes-evenements/" + id, d); },
+    supprimerEvenement: function (id) { return http("DELETE", "/api/mes-evenements/" + id, {}); },
+    adminEvenementPartenaire: function (id, statut) { return http("PUT", "/api/admin/evenements-partenaires/" + id, { statut: statut }); }
   };
 
   /* ---------------- Mode démonstration ---------------- */
@@ -61,11 +81,12 @@
     return {
       prochainId: 100,
       utilisateurs: [
-        { id: 1, email: "adherente@demo.fr", role: "adherente", prenom: "Maëlys", nom: "Démo", telephone: "", entreprise: "Atelier Maëlys", adhesion: "active", formule: "Adhérente", adhesionAnnee: annee, creeLe: aujourdhui(),
-          annuaire: true, activite: "Couture et retouches", presentation: "Créatrice de vêtements sur mesure (profil fictif de démonstration).", ville: "Le Gosier", site: "", instagram: "" },
+        { id: 1, email: "adherente@demo.fr", role: "adherente", prenom: "Maëlys", nom: "Démo", telephone: "0690 11 11 11", entreprise: "Atelier Maëlys", adhesion: "active", formule: "Adhérente", adhesionAnnee: annee, creeLe: aujourdhui(),
+          annuaire: true, activite: "Créatrice de vêtements", presentation: "Créatrice de vêtements sur mesure (profil fictif de démonstration).", ville: "Le Gosier", site: "", instagram: "",
+          pseudo: "MaëlysCrée", secteurs: [10, 1], affichage: { nom: "pseudo", email: true, telephone: false, entreprise: true, secteurs: true, ville: true, presentation: true, site: true, instagram: true } },
         { id: 5, email: "sandrine@demo.fr", role: "adherente", prenom: "Sandrine", nom: "Exemple", telephone: "", entreprise: "SL Conseil", adhesion: "active", formule: "Adhérente", adhesionAnnee: annee, creeLe: aujourdhui(),
-          annuaire: true, activite: "Expertise comptable", presentation: "Accompagne les créatrices dans leurs premiers pas (profil fictif).", ville: "Baie-Mahault", site: "", instagram: "" },
-        { id: 2, email: "visiteuse@demo.fr", role: "adherente", prenom: "Inès", nom: "Démo", telephone: "", entreprise: "", adhesion: "non", formule: "", adhesionAnnee: null, creeLe: aujourdhui() },
+          annuaire: true, activite: "Expertise comptable", presentation: "Accompagne les créatrices dans leurs premiers pas (profil fictif).", ville: "Baie-Mahault", site: "", instagram: "",
+          pseudo: "", secteurs: [5, 8], affichage: null },
         { id: 3, email: "partenaire@demo.fr", role: "partenaire", prenom: "Carole", nom: "Démo", telephone: "0690 00 00 00", entreprise: "Ti Kaz Beauté", adhesion: "non", formule: "", adhesionAnnee: null, creeLe: aujourdhui() },
         { id: 4, email: "admin@demo.fr", role: "admin", prenom: "Bureau", nom: "Women Business", telephone: "", entreprise: "", adhesion: "active", formule: "", adhesionAnnee: annee, creeLe: aujourdhui() }
       ],
@@ -83,10 +104,26 @@
         { id: 1, destinataires: "adherentes", partenaire_id: null, categorie: "replay", titre: "Replay : conférence Women Business 2025 (exemple)", description: "Les temps forts en vidéo.", lien: "https://www.instagram.com/women_business_officiel/", evenement: "" },
         { id: 2, destinataires: "partenaires", partenaire_id: null, categorie: "kit", titre: "Logo Women Business (PNG)", description: "À utiliser sur vos supports de communication.", lien: new URL("img/logo.png", location.href).href, evenement: "" },
         { id: 3, destinataires: "partenaire", partenaire_id: 1, categorie: "bilan", titre: "Bilan de visibilité : 4e conférence (exemple)", description: "Publications, portée et photos de votre stand.", lien: "https://www.instagram.com/women_business_officiel/", evenement: "" }
+      ],
+      secteurs: ["Art et artisanat", "Beauté et bien-être", "Commerce", "Communication et digital", "Conseil et services aux entreprises", "Éducation et formation",
+        "Événementiel et tourisme", "Finance et assurance", "Immobilier", "Mode et couture", "Restauration et alimentation", "Santé", "Autre"]
+        .map(function (n, i) { return { id: i + 1, nom: n }; }),
+      achats: [
+        { id: 1, utilisateur_id: 1, email: "adherente@demo.fr", evenement: "", type: "adhesion", libelle: "Cotisation " + annee + " · Adhérente", montant: 40, date: annee + "-01-10", presence: "inscrite" },
+        { id: 2, utilisateur_id: 1, email: "adherente@demo.fr", evenement: "conference-2026", type: "billet", libelle: "Conférence Women Business, 4e édition", montant: 0, date: "2026-10-01", presence: "presente" },
+        { id: 3, utilisateur_id: 1, email: "adherente@demo.fr", evenement: "vision-board", type: "billet", libelle: "Vision et objectifs 2027 · tarif adhérente", montant: 15, date: aujourdhui(), presence: "inscrite" },
+        { id: 4, utilisateur_id: 3, email: "partenaire@demo.fr", evenement: "conference-2026", type: "billet", libelle: "Conférence Women Business, 4e édition", montant: 0, date: "2026-10-02", presence: "presente" },
+        { id: 5, utilisateur_id: 5, email: "sandrine@demo.fr", evenement: "conference-2026", type: "billet", libelle: "Conférence Women Business, 4e édition", montant: 0, date: "2026-10-03", presence: "presente" }
+      ],
+      avis: [
+        { id: 1, utilisateur_id: 5, evenement: "conference-2026", note: 5, commentaire: "Des intervenantes inspirantes et une organisation au top. J'en suis repartie avec trois contacts utiles ! (avis d'exemple)", statut: "publie", cree_le: "2026-10-20" }
+      ],
+      evenementsPartenaires: [
+        { id: 1, partenaire_id: 1, titre: "Atelier maquillage pro (exemple)", description: "Apprendre un maquillage naturel pour vos photos et vos rendez-vous professionnels.", debut: "2027-02-13T10:00", fin: "2027-02-13T12:00", lieu: "Ti Kaz Beauté, Baie-Mahault", tarif: "20 € · -20 % pour les adhérentes", lien: "", statut: "publie" }
       ]
     };
   };
-  var VERSION_DEMO = 2; // à augmenter quand les données d'exemple changent
+  var VERSION_DEMO = 3; // à augmenter quand les données d'exemple changent
   var base = function () { var b = lire(DEMO_KEY, null); if (!b || b.version !== VERSION_DEMO) { b = semer(); b.version = VERSION_DEMO; ecrire(DEMO_KEY, b); } return b; };
   var sauver = function (b) { ecrire(DEMO_KEY, b); };
   var actuel = function (b) { var id = lire(DEMO_SESSION, null); return id == null ? null : b.utilisateurs.filter(function (u) { return u.id === id; })[0] || null; };
@@ -97,9 +134,16 @@
     var p = JSON.parse(JSON.stringify(u));
     delete p.mdp;
     p.adhesionActive = active(u);
+    p.pseudo = u.pseudo || ""; p.secteurs = u.secteurs || []; p.affichage = affichageDe(u);
+    p.emailConfirme = true; // en démonstration, les adresses sont considérées comme confirmées
     if (u.role === "partenaire") p.partenaire = ficheDe(b, u);
     return p;
   };
+  var AFFICHAGE_DEFAUT = { nom: "complet", email: true, telephone: false, entreprise: true, secteurs: true, ville: true, presentation: true, site: true, instagram: true };
+  var affichageDe = function (u) { return Object.assign({}, AFFICHAGE_DEFAUT, u.affichage || {}); };
+  var nomAffiche = function (u) { var a = affichageDe(u); return a.nom === "pseudo" && u.pseudo ? u.pseudo : a.nom === "prenom" ? u.prenom : (u.prenom + " " + u.nom).trim(); };
+  var evSite = function (id) { return (window.WB_EVENTS || []).filter(function (e) { return e.id === id; })[0]; };
+  var evPasse = function (e) { return !!e && new Date((e.fin || e.debut) + ":00-04:00") < new Date(); };
   var offresDe = function (b, pid, toutes) {
     return b.offres.filter(function (o) { return o.partenaire_id === pid && (toutes || (o.active && (!o.fin || o.fin >= aujourdhui()))); }).slice().reverse();
   };
@@ -123,6 +167,13 @@
     if (!doc.titre) throw Err("Donnez un titre au document.");
     if (!doc.lien) throw Err("Indiquez le lien du document (Google Drive, YouTube, Dropbox…).");
     return doc;
+  };
+  var champsEvP = function (d) {
+    var e = { titre: String(d.titre || "").trim(), description: String(d.description || "").trim(), debut: d.debut || "", fin: d.fin || "", lieu: String(d.lieu || "").trim(), tarif: String(d.tarif || "").trim(), lien: lienOk(d.lien) };
+    if (!e.titre) throw Err("Donnez un titre à l'événement.");
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(e.debut)) throw Err("Indiquez la date et l'heure de début.");
+    if (e.fin && e.fin < e.debut) throw Err("La fin doit être après le début.");
+    return e;
   };
   var offreAMoi = function (b, u, id) {
     var o = b.offres.filter(function (x) { return x.id === id; })[0];
@@ -155,11 +206,19 @@
     deconnexion: demo(function () { effacer(DEMO_SESSION); return { ok: true }; }),
     majProfil: demo(function (d) {
       var b = base(), u = actuel(b); exiger(u);
-      if (u.role === "adherente" && d.annuaire !== undefined) { var s = lienOk(d.site), ig = lienOk(d.instagram); }
+      var fiche = u.role === "adherente" && d.annuaire !== undefined;
+      if (fiche) {
+        var s = lienOk(d.site), ig = lienOk(d.instagram), pseudo = String(d.pseudo || "").trim().slice(0, 40), a = d.affichage || {}, aff = {};
+        Object.keys(AFFICHAGE_DEFAUT).forEach(function (k) { aff[k] = k === "nom" ? (["complet", "prenom", "pseudo"].indexOf(a.nom) > -1 ? a.nom : "complet") : a[k] === true; });
+        if (aff.nom === "pseudo" && !pseudo) throw Err("Choisissez un pseudo pour l'afficher dans l'annuaire.");
+        if (pseudo && b.utilisateurs.some(function (x) { return x !== u && (x.pseudo || "").toLowerCase() === pseudo.toLowerCase(); })) throw Err("Ce pseudo est déjà pris.");
+      }
       ["prenom", "nom", "email", "telephone", "entreprise"].forEach(function (k) { if (d[k] != null) u[k] = String(d[k]).trim(); });
-      if (u.role === "adherente" && d.annuaire !== undefined) {
+      if (fiche) {
         ["activite", "presentation", "ville"].forEach(function (k) { u[k] = String(d[k] || "").trim(); });
-        u.site = s; u.instagram = ig; u.annuaire = d.annuaire === true;
+        var ids = b.secteurs.map(function (x) { return x.id; });
+        u.site = s; u.instagram = ig; u.annuaire = d.annuaire === true; u.pseudo = pseudo; u.affichage = aff;
+        u.secteurs = (d.secteurs || []).map(Number).filter(function (id) { return ids.indexOf(id) > -1; }).slice(0, 5);
       }
       sauver(b); return profil(b, u);
     }),
@@ -230,13 +289,17 @@
           var c = JSON.parse(JSON.stringify(p)), owner = b.utilisateurs.filter(function (x) { return x.id === p.utilisateur_id; })[0];
           c.email = owner ? owner.email : ""; c.offres = offresDe(b, p.id, true); return c;
         }),
-        billetterie: b.billetterie
+        billetterie: b.billetterie,
+        evenementsPartenaires: b.evenementsPartenaires.map(function (e) {
+          var c = JSON.parse(JSON.stringify(e)), p = b.partenaires.filter(function (x) { return x.id === e.partenaire_id; })[0]; c.partenaire = p ? p.nom : ""; return c;
+        }).sort(function (a, c) { return (a.statut === "en_attente" ? 0 : 1) - (c.statut === "en_attente" ? 0 : 1) || (a.debut < c.debut ? 1 : -1); })
       };
     }),
     adminUtilisateur: demo(function (id, d) {
       var b = base(), u = actuel(b); exiger(u, ["admin"]);
       var c = b.utilisateurs.filter(function (x) { return x.id === id; })[0]; if (!c) throw Err("Compte introuvable.");
-      c.adhesion = d.adhesion; if (d.adhesion === "active") c.adhesionAnnee = Number(d.adhesionAnnee) || annee;
+      if (d.adhesion) c.adhesion = d.adhesion;
+      if (d.adhesion === "active") c.adhesionAnnee = Number(d.adhesionAnnee) || annee;
       sauver(b); return { ok: true };
     }),
     adminPartenaire: demo(function (id, statut) {
@@ -255,9 +318,16 @@
     annuaire: demo(function () {
       var b = base(), u = actuel(b); exiger(u);
       if (!active(u)) return { acces: false, membres: [] };
+      var noms = {}; b.secteurs.forEach(function (s) { noms[s.id] = s.nom; });
       return { acces: true, membres: b.utilisateurs.filter(function (x) { return x.role === "adherente" && x.annuaire && active(x); }).map(function (x) {
-        return { id: x.id, prenom: x.prenom, nom: x.nom, email: x.email, entreprise: x.entreprise, activite: x.activite || "", presentation: x.presentation || "", ville: x.ville || "", site: x.site || "", instagram: x.instagram || "" };
-      }) };
+        var a = affichageDe(x), f = { id: x.id, nom: nomAffiche(x), pseudo: a.nom === "pseudo" };
+        if (a.email) f.email = x.email;
+        if (a.telephone && x.telephone) f.telephone = x.telephone;
+        if (a.entreprise) { f.entreprise = x.entreprise; f.activite = x.activite; }
+        if (a.secteurs) f.secteurs = (x.secteurs || []).filter(function (s) { return noms[s]; }).map(function (s) { return { id: s, nom: noms[s] }; });
+        ["ville", "presentation", "site", "instagram"].forEach(function (k) { if (a[k] && x[k]) f[k] = x[k]; });
+        return f;
+      }).sort(function (p, q) { return p.nom.localeCompare(q.nom, "fr"); }) };
     }),
     documents: demo(function () {
       var b = base(), u = actuel(b); exiger(u);
@@ -279,9 +349,122 @@
       var b = base(), u = actuel(b); exiger(u, ["admin"]);
       b.documents = b.documents.filter(function (x) { return x.id !== id; }); sauver(b); return { ok: true };
     }),
+    renvoyerConfirmation: demo(function () { return { ok: true, dejaConfirme: true }; }),
+    secteurs: demo(function () { return base().secteurs.slice().sort(function (a, c) { return a.nom.localeCompare(c.nom, "fr"); }); }),
+    creerSecteur: demo(function (nom) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]); nom = String(nom || "").trim();
+      if (!nom) throw Err("Indiquez le nom du secteur.");
+      if (b.secteurs.some(function (s) { return s.nom.toLowerCase() === nom.toLowerCase(); })) throw Err("Ce secteur existe déjà.");
+      b.secteurs.push({ id: ++b.prochainId, nom: nom }); sauver(b); return { ok: true };
+    }),
+    majSecteur: demo(function (id, nom) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]); nom = String(nom || "").trim();
+      if (!nom) throw Err("Indiquez le nom du secteur.");
+      if (b.secteurs.some(function (s) { return s.id !== id && s.nom.toLowerCase() === nom.toLowerCase(); })) throw Err("Ce secteur existe déjà.");
+      b.secteurs.forEach(function (s) { if (s.id === id) s.nom = nom; }); sauver(b); return { ok: true };
+    }),
+    supprimerSecteur: demo(function (id) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      b.secteurs = b.secteurs.filter(function (s) { return s.id !== id; });
+      b.utilisateurs.forEach(function (x) { if (x.secteurs) x.secteurs = x.secteurs.filter(function (s) { return s !== id; }); });
+      sauver(b); return { ok: true };
+    }),
+    mesAchats: demo(function () {
+      var b = base(), u = actuel(b); exiger(u);
+      return {
+        achats: b.achats.filter(function (a) { return a.utilisateur_id === u.id; }).sort(function (a, c) { return a.date < c.date ? 1 : -1; }),
+        avis: b.avis.filter(function (a) { return a.utilisateur_id === u.id; }).map(function (a) { return { evenement: a.evenement, note: a.note, commentaire: a.commentaire, statut: a.statut }; }),
+        emailConfirme: true
+      };
+    }),
+    donnerAvis: demo(function (evenement, note, commentaire) {
+      var b = base(), u = actuel(b); exiger(u);
+      var ok = evPasse(evSite(evenement)) && b.achats.some(function (a) { return a.utilisateur_id === u.id && a.evenement === evenement && a.presence !== "absente"; });
+      if (!ok) throw Err("Vous pourrez donner votre avis après l'événement, si vous y avez participé.");
+      note = Number(note); if (!(note >= 1 && note <= 5)) throw Err("Choisissez une note de 1 à 5.");
+      var av = b.avis.filter(function (a) { return a.utilisateur_id === u.id && a.evenement === evenement; })[0];
+      if (!av) { av = { id: ++b.prochainId, utilisateur_id: u.id, evenement: evenement, statut: "publie" }; b.avis.push(av); }
+      av.note = note; av.commentaire = String(commentaire || "").trim().slice(0, 1000); av.cree_le = aujourdhui();
+      sauver(b); return { ok: true };
+    }),
+    supprimerAvis: demo(function (evenement) {
+      var b = base(), u = actuel(b); exiger(u);
+      b.avis = b.avis.filter(function (a) { return !(a.utilisateur_id === u.id && a.evenement === evenement); }); sauver(b); return { ok: true };
+    }),
+    avisEvenement: demo(function (evenement) {
+      var b = base();
+      var liste = b.avis.filter(function (a) { return a.evenement === evenement && a.statut === "publie"; }).map(function (a) {
+        var x = b.utilisateurs.filter(function (v) { return v.id === a.utilisateur_id; })[0] || { prenom: "Membre" };
+        return { note: a.note, commentaire: a.commentaire, date: a.cree_le, auteur: affichageDe(x).nom === "pseudo" && x.pseudo ? x.pseudo : x.prenom };
+      });
+      return { avis: liste, moyenne: liste.length ? Math.round(liste.reduce(function (s, a) { return s + a.note; }, 0) / liste.length * 10) / 10 : null };
+    }),
+    adminParticipations: demo(function () {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      var qui = function (id) { return b.utilisateurs.filter(function (v) { return v.id === id; })[0] || {}; };
+      return {
+        achats: b.achats.slice().sort(function (a, c) { return a.date < c.date ? 1 : -1; }).map(function (a) { var c = JSON.parse(JSON.stringify(a)), v = qui(a.utilisateur_id); c.prenom = v.prenom; c.nom = v.nom; c.source = a.source || "manuel"; return c; }),
+        avis: b.avis.map(function (a) { var c = JSON.parse(JSON.stringify(a)), v = qui(a.utilisateur_id); c.prenom = v.prenom; c.nom = v.nom; c.email = v.email; return c; })
+      };
+    }),
+    adminAjouterAchat: demo(function (d) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      var email = String(d.email || "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Err("Adresse e-mail invalide.");
+      var type = ["billet", "adhesion", "autre"].indexOf(d.type) > -1 ? d.type : "billet", ev = type === "billet" ? evSite(d.evenement) : null;
+      if (type === "billet" && !ev) throw Err("Choisissez l'événement.");
+      var v = b.utilisateurs.filter(function (x) { return x.email === email; })[0];
+      var date = /^\d{4}-\d{2}-\d{2}$/.test(d.date || "") ? d.date : aujourdhui();
+      b.achats.push({ id: ++b.prochainId, utilisateur_id: v ? v.id : null, email: email, evenement: ev ? ev.id : "", type: type, libelle: String(d.libelle || "").trim() || (ev ? ev.titre : type === "adhesion" ? "Cotisation " + date.slice(0, 4) : "Achat"), montant: Math.max(0, Number(d.montant) || 0), date: date, presence: d.presence || "inscrite" });
+      if (v && type === "adhesion" && date.slice(0, 4) === String(annee) && v.role === "adherente") { v.adhesion = "active"; v.adhesionAnnee = annee; }
+      sauver(b); return { ok: true, rattache: !!v };
+    }),
+    adminPresence: demo(function (id, presence) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      b.achats.forEach(function (a) { if (a.id === id) a.presence = presence; }); sauver(b); return { ok: true };
+    }),
+    adminSupprimerAchat: demo(function (id) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      b.achats = b.achats.filter(function (a) { return a.id !== id; }); sauver(b); return { ok: true };
+    }),
+    adminAvis: demo(function (id, statut) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      b.avis.forEach(function (a) { if (a.id === id) a.statut = statut; }); sauver(b); return { ok: true };
+    }),
+    evenementsPartenaires: demo(function () {
+      var b = base(), limite = new Date(Date.now() - 4 * 36e5).toISOString().slice(0, 16);
+      return b.evenementsPartenaires.filter(function (e) { return e.statut === "publie" && (e.fin || e.debut) >= limite; }).map(function (e) {
+        var p = b.partenaires.filter(function (x) { return x.id === e.partenaire_id; })[0] || {};
+        var c = JSON.parse(JSON.stringify(e)); c.partenaire = p.nom; c.logo = p.logo; c.site = p.site; return c;
+      }).filter(function (e) { return e.partenaire; }).sort(function (a, c) { return a.debut < c.debut ? -1 : 1; });
+    }),
+    mesEvenements: demo(function () {
+      var b = base(), u = actuel(b); exiger(u, ["partenaire"]);
+      var f = ficheDe(b, u); return b.evenementsPartenaires.filter(function (e) { return f && e.partenaire_id === f.id; }).sort(function (a, c) { return a.debut < c.debut ? 1 : -1; });
+    }),
+    creerEvenement: demo(function (d) {
+      var b = base(), u = actuel(b); exiger(u, ["partenaire"]);
+      var e = champsEvP(d); e.id = ++b.prochainId; e.partenaire_id = ficheDe(b, u).id; e.statut = "en_attente";
+      b.evenementsPartenaires.push(e); sauver(b); return { ok: true };
+    }),
+    majEvenement: demo(function (id, d) {
+      var b = base(), u = actuel(b); exiger(u, ["partenaire"]);
+      var f = ficheDe(b, u), e = b.evenementsPartenaires.filter(function (x) { return x.id === id && f && x.partenaire_id === f.id; })[0];
+      if (!e) throw Err("Événement introuvable.");
+      Object.assign(e, champsEvP(d), { statut: "en_attente" }); sauver(b); return { ok: true };
+    }),
+    supprimerEvenement: demo(function (id) {
+      var b = base(), u = actuel(b); exiger(u, ["partenaire"]);
+      var f = ficheDe(b, u);
+      b.evenementsPartenaires = b.evenementsPartenaires.filter(function (x) { return !(x.id === id && f && x.partenaire_id === f.id); }); sauver(b); return { ok: true };
+    }),
+    adminEvenementPartenaire: demo(function (id, statut) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      b.evenementsPartenaires.forEach(function (e) { if (e.id === id) e.statut = statut; }); sauver(b); return { ok: true };
+    }),
     /* propre au mode démo : se connecter d'un clic avec un compte d'exemple */
     comptesDemo: [
-      ["adherente@demo.fr", "Adhérente à jour"], ["visiteuse@demo.fr", "Inscrite non adhérente"],
+      ["adherente@demo.fr", "Adhérente"],
       ["partenaire@demo.fr", "Partenaire"], ["admin@demo.fr", "Bureau (administratrice)"]
     ],
     reinitialiserDemo: function () { effacer(DEMO_KEY); effacer(DEMO_SESSION); }

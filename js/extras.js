@@ -15,6 +15,7 @@
   };
   var toast = function (msg) {
     var t = document.createElement("div");
+    $$(".toast").forEach(function (x) { x.remove(); }); // un seul message à la fois
     t.className = "toast"; t.setAttribute("role", "status"); t.textContent = msg;
     document.body.appendChild(t);
     setTimeout(function () { t.remove(); }, 3400);

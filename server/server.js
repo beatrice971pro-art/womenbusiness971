@@ -83,6 +83,68 @@ const colonnes = db.prepare("PRAGMA table_info(utilisateurs)").all().map((c) => 
   .forEach(([nom, type]) => { if (colonnes.indexOf(nom) < 0) db.exec("ALTER TABLE utilisateurs ADD COLUMN " + nom + " " + type); });
 const CATEGORIES = ["support", "replay", "kit", "bilan", "convention", "autre"];
 
+/* Pseudo, secteurs d'activité et choix de ce qui est visible dans l'annuaire */
+[["pseudo", "TEXT NOT NULL DEFAULT ''"], ["secteurs", "TEXT NOT NULL DEFAULT '[]'"], ["affichage", "TEXT NOT NULL DEFAULT ''"]]
+  .forEach(([nom, type]) => { if (colonnes.indexOf(nom) < 0) db.exec("ALTER TABLE utilisateurs ADD COLUMN " + nom + " " + type); });
+db.exec(`
+  CREATE TABLE IF NOT EXISTS secteurs (id INTEGER PRIMARY KEY, nom TEXT NOT NULL UNIQUE COLLATE NOCASE);
+  -- Achats et participations : reçus de HelloAsso (notification) ou saisis par le bureau
+  CREATE TABLE IF NOT EXISTS achats (
+    id INTEGER PRIMARY KEY,
+    utilisateur_id INTEGER REFERENCES utilisateurs(id) ON DELETE SET NULL,
+    email TEXT NOT NULL COLLATE NOCASE,
+    evenement TEXT NOT NULL DEFAULT '',          -- identifiant de l'événement (js/events.js), vide pour une cotisation
+    type TEXT NOT NULL DEFAULT 'billet' CHECK (type IN ('billet','adhesion','autre')),
+    libelle TEXT NOT NULL DEFAULT '', montant REAL NOT NULL DEFAULT 0,
+    date TEXT NOT NULL DEFAULT (date('now')),
+    source TEXT NOT NULL DEFAULT 'manuel', reference TEXT UNIQUE,
+    presence TEXT NOT NULL DEFAULT 'inscrite' CHECK (presence IN ('inscrite','presente','absente'))
+  );
+  CREATE TABLE IF NOT EXISTS avis (
+    id INTEGER PRIMARY KEY,
+    utilisateur_id INTEGER NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
+    evenement TEXT NOT NULL, note INTEGER NOT NULL CHECK (note BETWEEN 1 AND 5),
+    commentaire TEXT NOT NULL DEFAULT '', statut TEXT NOT NULL DEFAULT 'publie' CHECK (statut IN ('publie','masque')),
+    cree_le TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (utilisateur_id, evenement)
+  );
+  CREATE TABLE IF NOT EXISTS evenements_partenaires (
+    id INTEGER PRIMARY KEY,
+    partenaire_id INTEGER NOT NULL REFERENCES partenaires(id) ON DELETE CASCADE,
+    titre TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+    debut TEXT NOT NULL, fin TEXT NOT NULL DEFAULT '', lieu TEXT NOT NULL DEFAULT '',
+    tarif TEXT NOT NULL DEFAULT '', lien TEXT NOT NULL DEFAULT '',
+    statut TEXT NOT NULL DEFAULT 'en_attente' CHECK (statut IN ('en_attente','publie','refuse')),
+    cree_le TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+`);
+if (!db.prepare("SELECT COUNT(*) n FROM secteurs").get().n) {
+  ["Art et artisanat", "Beauté et bien-être", "Commerce", "Communication et digital", "Conseil et services aux entreprises", "Éducation et formation",
+   "Événementiel et tourisme", "Finance et assurance", "Immobilier", "Mode et couture", "Restauration et alimentation", "Santé", "Autre"]
+    .forEach((n) => db.prepare("INSERT INTO secteurs (nom) VALUES (?)").run(n));
+}
+
+/* Ce qu'une adhérente montre dans l'annuaire (par défaut : prénom et nom, entreprise, secteurs, ville, présentation, liens, e-mail) */
+const AFFICHAGE_DEFAUT = { nom: "complet", email: true, telephone: false, entreprise: true, secteurs: true, ville: true, presentation: true, site: true, instagram: true };
+const affichageDe = (u) => { let a = {}; try { a = JSON.parse(u.affichage || "{}") || {}; } catch (e) {} return Object.assign({}, AFFICHAGE_DEFAUT, a); };
+const secteursDe = (u) => { try { const s = JSON.parse(u.secteurs || "[]"); return Array.isArray(s) ? s.filter(Number.isInteger) : []; } catch (e) { return []; } };
+const nomAffiche = (u, a) => a.nom === "pseudo" && u.pseudo ? u.pseudo : a.nom === "prenom" ? u.prenom : (u.prenom + " " + u.nom).trim();
+
+/* Les événements de l'association sont décrits dans js/events.js : le serveur les relit quand le fichier change */
+const vm = require("node:vm");
+let cacheEv = { t: 0, liste: [] };
+const evenementsSite = () => {
+  const f = path.join(ROOT, "js", "events.js");
+  try {
+    const t = fs.statSync(f).mtimeMs;
+    if (t !== cacheEv.t) { const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(f, "utf8"), ctx, { timeout: 1000 }); cacheEv = { t, liste: ctx.window.WB_EVENTS || [] }; }
+  } catch (e) { console.error("Lecture de js/events.js impossible :", e.message); }
+  return cacheEv.liste;
+};
+const evenementSite = (id) => evenementsSite().find((e) => e.id === id);
+const finEvenement = (e) => new Date((e.fin || e.debut) + ":00-04:00"); // heure de Guadeloupe
+const estPasse = (e) => finEvenement(e) < new Date();
+
 /* ---------- Mots de passe (scrypt) ---------- */
 const hashMdp = (mdp) => {
   const sel = crypto.randomBytes(16);
@@ -171,7 +233,7 @@ const compteur = (req, type) => {
   return e;
 };
 /* connexion : 10 échecs ; inscription : 40 comptes (une soirée sur le même wifi) */
-const MAX = { connexion: 10, inscription: 40 };
+const MAX = { connexion: 10, inscription: 40, mail: 5 };
 const limiter = (req, type) => { if (compteur(req, type).n >= MAX[type]) throw new Erreur(429, "Trop de tentatives. Réessayez dans quelques minutes."); };
 const echec = (req, type) => { compteur(req, type).n++; };
 setInterval(() => { const lim = Date.now() - 15 * 6e4; essais.forEach((e, ip) => { if (e.t < lim) essais.delete(ip); }); }, 6e5).unref();
@@ -181,7 +243,8 @@ const profil = (u) => {
   if (!u) return null;
   const p = { id: u.id, email: u.email, role: u.role, prenom: u.prenom, nom: u.nom, telephone: u.telephone, entreprise: u.entreprise,
     adhesion: u.adhesion, formule: u.formule, adhesionAnnee: u.adhesion_annee, adhesionActive: adhesionActive(u),
-    annuaire: !!u.annuaire, activite: u.activite, presentation: u.presentation, ville: u.ville, site: u.site, instagram: u.instagram };
+    annuaire: !!u.annuaire, activite: u.activite, presentation: u.presentation, ville: u.ville, site: u.site, instagram: u.instagram,
+    pseudo: u.pseudo || "", secteurs: secteursDe(u), affichage: affichageDe(u), emailConfirme: !!u.email_confirme };
   if (u.role === "partenaire") p.partenaire = db.prepare("SELECT * FROM partenaires WHERE utilisateur_id = ?").get(u.id) || null;
   return p;
 };
@@ -202,6 +265,61 @@ const offrePourModif = (u, id) => {
   return o;
 };
 
+/* ---------- Confirmation de l'adresse e-mail ----------
+   Indispensable avant de rattacher des achats : sinon n'importe qui pourrait créer un compte
+   avec l'adresse d'une autre personne et récupérer son historique ou son adhésion.
+   Envoi par SMTP (ex. boîte OVH : SMTP_HOST=ssl0.ovh.net, SMTP_PORT=465). Sans SMTP configuré,
+   le lien est écrit dans le journal du serveur et le bureau peut confirmer l'adresse à la main. */
+[["email_confirme", "INTEGER NOT NULL DEFAULT 0"], ["jeton_confirmation", "TEXT"]]
+  .forEach(([nom, type]) => { if (colonnes.indexOf(nom) < 0) db.exec("ALTER TABLE utilisateurs ADD COLUMN " + nom + " " + type); });
+db.prepare("UPDATE utilisateurs SET email_confirme = 1 WHERE role = 'admin'").run();
+const tls = require("node:tls");
+const sansRetour = (s) => String(s).replace(/[\r\n]+/g, " ");
+const envoyerMail = (a, sujet, texte) => new Promise((ok, ko) => {
+  const H = process.env.SMTP_HOST;
+  if (!H) { console.log("[e-mail non envoyé, SMTP non configuré] à " + a + " : " + sujet + "\n" + texte); return ok(false); }
+  const b64 = (s) => Buffer.from(s, "utf8").toString("base64");
+  const de = process.env.SMTP_FROM || process.env.SMTP_USER;
+  const message = ["From: Women Business <" + sansRetour(de) + ">", "To: <" + sansRetour(a) + ">", "Subject: =?UTF-8?B?" + b64(sansRetour(sujet)) + "?=",
+    "Date: " + new Date().toUTCString(), "MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: base64", "",
+    b64(texte).replace(/.{76}/g, "$&\r\n"), "."].join("\r\n");
+  const etapes = ["EHLO womenbusiness", "AUTH LOGIN", b64(process.env.SMTP_USER || ""), b64(process.env.SMTP_PASS || ""),
+    "MAIL FROM:<" + sansRetour(de) + ">", "RCPT TO:<" + sansRetour(a) + ">", "DATA", message, "QUIT"];
+  const s = tls.connect({ host: H, port: Number(process.env.SMTP_PORT || 465), servername: H });
+  let i = 0, tampon = "";
+  s.setTimeout(15000, () => { s.destroy(); ko(new Error("Le serveur d'e-mail ne répond pas.")); });
+  s.on("error", ko);
+  s.on("data", (d) => {
+    tampon += d.toString("utf8");
+    const lignes = tampon.split("\r\n"), derniere = lignes[lignes.length - 2];
+    if (!derniere || !/^\d{3} /.test(derniere)) return; // réponse pas encore complète
+    tampon = "";
+    if (Number(derniere.slice(0, 3)) >= 400) { s.end(); return ko(new Error("Envoi refusé : " + derniere)); }
+    if (i < etapes.length) s.write(etapes[i++] + "\r\n"); else { s.end(); ok(true); }
+  });
+});
+const SITE_URL = (process.env.SITE_URL || "http://localhost:" + PORT).replace(/\/$/, "");
+const demanderConfirmation = (uid, email, prenom) => {
+  const jeton = crypto.randomBytes(24).toString("hex");
+  db.prepare("UPDATE utilisateurs SET email_confirme = 0, jeton_confirmation = ? WHERE id = ?").run(jeton, uid);
+  envoyerMail(email, "Confirmez votre adresse e-mail · Women Business",
+    "Bonjour " + (prenom || "") + ",\n\nPour confirmer votre adresse et retrouver vos billets et votre adhésion dans votre espace, cliquez sur ce lien :\n" +
+    SITE_URL + "/api/confirmer?jeton=" + jeton + "\n\nSi vous n'avez pas créé de compte sur le site Women Business, ignorez ce message.\n\nL'équipe Women Business")
+    .catch((e) => console.error("E-mail de confirmation non envoyé à " + email + " :", e.message));
+};
+
+/* Achats faits avec la même adresse e-mail (avant ou après la création du compte) : on les rattache,
+   seulement si l'adresse est confirmée, et une cotisation payée cette année active l'adhésion. */
+const rattacherAchats = (uid) => {
+  const v = db.prepare("SELECT email, email_confirme FROM utilisateurs WHERE id = ?").get(uid);
+  if (!v || !v.email_confirme) return;
+  const email = v.email;
+  db.prepare("UPDATE achats SET utilisateur_id = ? WHERE utilisateur_id IS NULL AND email = ?").run(uid, email);
+  const annee = new Date().getFullYear();
+  const cotisation = db.prepare("SELECT id FROM achats WHERE utilisateur_id = ? AND type = 'adhesion' AND substr(date, 1, 4) = ?").get(uid, String(annee));
+  if (cotisation) db.prepare("UPDATE utilisateurs SET adhesion = 'active', adhesion_annee = ? WHERE id = ? AND role = 'adherente'").run(annee, uid);
+};
+
 /* ---------- Routes de l'API ---------- */
 const routes = [];
 const route = (methode, motif, fn) => routes.push({ methode, re: new RegExp("^" + motif.replace(/:(\w+)/g, "(?<$1>\\d+)") + "$"), fn });
@@ -220,6 +338,7 @@ route("POST", "/api/inscription", (req, b, u, res) => {
   const r = db.prepare("INSERT INTO utilisateurs (email, mdp, role, prenom, nom, telephone, entreprise) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .run(email, hashMdp(mdp), type, txt(b.prenom, 80), txt(b.nom, 80), txt(b.telephone, 30), txt(b.entreprise, 120));
   if (type === "partenaire") db.prepare("INSERT INTO partenaires (utilisateur_id, nom, telephone) VALUES (?, ?, ?)").run(r.lastInsertRowid, txt(b.entreprise, 120), txt(b.telephone, 30));
+  demanderConfirmation(r.lastInsertRowid, email, txt(b.prenom, 80));
   res.setHeader("Set-Cookie", ouvrirSession(res, r.lastInsertRowid));
   return { utilisateur: profil(db.prepare("SELECT * FROM utilisateurs WHERE id = ?").get(r.lastInsertRowid)) };
 });
@@ -249,18 +368,29 @@ route("PUT", "/api/moi", (req, b, u) => {
   if (autre) throw new Erreur(409, "Cette adresse est déjà utilisée.");
   const liensFiche = u.role === "adherente" && b.annuaire !== undefined ? [url(b.site), url(b.instagram)] : null; // vérifiés avant d'écrire quoi que ce soit
   if (b.mdp && String(b.mdp).length < 8) throw new Erreur(400, "Le mot de passe doit faire au moins 8 caractères.");
+  let fiche = null;
+  if (liensFiche) {
+    const existants = db.prepare("SELECT id FROM secteurs").all().map((s) => s.id);
+    const a = b.affichage || {}, affichage = {};
+    Object.keys(AFFICHAGE_DEFAUT).forEach((k) => { affichage[k] = k === "nom" ? (["complet", "prenom", "pseudo"].indexOf(a.nom) > -1 ? a.nom : "complet") : a[k] === true; });
+    fiche = { consent: b.annuaire === true ? 1 : 0, affichage, pseudo: txt(b.pseudo, 40),
+      secteurs: (Array.isArray(b.secteurs) ? b.secteurs : []).map(Number).filter((id) => existants.indexOf(id) > -1).slice(0, 5) };
+    if (affichage.nom === "pseudo" && !fiche.pseudo) throw new Erreur(400, "Choisissez un pseudo pour l'afficher dans l'annuaire.");
+    if (fiche.pseudo && db.prepare("SELECT id FROM utilisateurs WHERE pseudo = ? COLLATE NOCASE AND id <> ?").get(fiche.pseudo, u.id)) throw new Erreur(409, "Ce pseudo est déjà pris.");
+  }
   db.prepare("UPDATE utilisateurs SET prenom = ?, nom = ?, email = ?, telephone = ?, entreprise = ? WHERE id = ?")
     .run(txt(b.prenom, 80), txt(b.nom, 80), email, txt(b.telephone, 30), txt(b.entreprise, 120), u.id);
   /* Fiche annuaire : publiée seulement avec le consentement explicite de l'adhérente */
   if (liensFiche) {
-    const consent = b.annuaire === true ? 1 : 0;
-    db.prepare("UPDATE utilisateurs SET activite = ?, presentation = ?, ville = ?, site = ?, instagram = ?, annuaire_le = CASE WHEN ? = 1 AND annuaire = 0 THEN datetime('now') WHEN ? = 0 THEN NULL ELSE annuaire_le END, annuaire = ? WHERE id = ?")
-      .run(txt(b.activite, 80), txt(b.presentation, 600), txt(b.ville, 80), liensFiche[0], liensFiche[1], consent, consent, consent, u.id);
+    const { consent, secteurs, affichage, pseudo } = fiche;
+    db.prepare("UPDATE utilisateurs SET pseudo = ?, secteurs = ?, affichage = ?, activite = ?, presentation = ?, ville = ?, site = ?, instagram = ?, annuaire_le = CASE WHEN ? = 1 AND annuaire = 0 THEN datetime('now') WHEN ? = 0 THEN NULL ELSE annuaire_le END, annuaire = ? WHERE id = ?")
+      .run(pseudo, JSON.stringify(secteurs), JSON.stringify(affichage), txt(b.activite, 80), txt(b.presentation, 600), txt(b.ville, 80), liensFiche[0], liensFiche[1], consent, consent, consent, u.id);
   }
   if (b.mdp) {
     if (String(b.mdp).length < 8) throw new Erreur(400, "Le mot de passe doit faire au moins 8 caractères.");
     db.prepare("UPDATE utilisateurs SET mdp = ? WHERE id = ?").run(hashMdp(String(b.mdp)), u.id);
   }
+  if (email !== u.email) demanderConfirmation(u.id, email, u.prenom);
   return { utilisateur: profil(db.prepare("SELECT * FROM utilisateurs WHERE id = ?").get(u.id)) };
 });
 
@@ -342,7 +472,8 @@ route("DELETE", "/api/offres/:id", (req, b, u, res, p) => {
 route("GET", "/api/admin", (req, b, u) => {
   exiger(u, "admin");
   return {
-    utilisateurs: db.prepare("SELECT id, email, role, prenom, nom, telephone, entreprise, adhesion, formule, adhesion_annee AS adhesionAnnee, annuaire, cree_le AS creeLe FROM utilisateurs ORDER BY cree_le DESC").all(),
+    utilisateurs: db.prepare("SELECT id, email, role, prenom, nom, telephone, entreprise, adhesion, formule, adhesion_annee AS adhesionAnnee, annuaire, email_confirme AS emailConfirme, cree_le AS creeLe FROM utilisateurs ORDER BY cree_le DESC").all(),
+    evenementsPartenaires: db.prepare("SELECT e.*, p.nom AS partenaire FROM evenements_partenaires e JOIN partenaires p ON p.id = e.partenaire_id ORDER BY e.statut = 'en_attente' DESC, e.debut DESC").all(),
     partenaires: db.prepare("SELECT p.*, u.email FROM partenaires p LEFT JOIN utilisateurs u ON u.id = p.utilisateur_id ORDER BY p.nom").all()
       .map((p) => Object.assign(p, { offres: offresDe(p.id, true) })),
     billetterie: db.prepare("SELECT * FROM billetterie").all()
@@ -355,6 +486,11 @@ route("PUT", "/api/admin/utilisateurs/:id", (req, b, u, res, p) => {
   const adhesion = ["non", "demande", "active"].indexOf(b.adhesion) > -1 ? b.adhesion : cible.adhesion;
   const annee = adhesion === "active" ? (Number(b.adhesionAnnee) || new Date().getFullYear()) : cible.adhesion_annee;
   db.prepare("UPDATE utilisateurs SET adhesion = ?, adhesion_annee = ? WHERE id = ?").run(adhesion, annee, cible.id);
+  /* le bureau peut confirmer une adresse à la main (si elle connaît la personne, ou sans envoi d'e-mails configuré) */
+  if (b.emailConfirme === true && !cible.email_confirme) {
+    db.prepare("UPDATE utilisateurs SET email_confirme = 1, jeton_confirmation = NULL WHERE id = ?").run(cible.id);
+    rattacherAchats(cible.id);
+  }
   return { ok: true };
 });
 route("PUT", "/api/admin/partenaires/:id", (req, b, u, res, p) => {
@@ -372,11 +508,210 @@ route("PUT", "/api/admin/billetterie", (req, b, u) => {
   return { ok: true };
 });
 
-/* Annuaire des adhérentes : seulement celles qui y ont consenti, visible des adhérentes à jour */
+/* Confirmation de l'adresse e-mail (lien reçu par e-mail) */
+route("GET", "/api/confirmer", (req, b, u, res) => {
+  const jeton = new URL(req.url, "http://x").searchParams.get("jeton") || "";
+  const v = /^[a-f0-9]{48}$/.test(jeton) && db.prepare("SELECT id FROM utilisateurs WHERE jeton_confirmation = ?").get(jeton);
+  if (v) { db.prepare("UPDATE utilisateurs SET email_confirme = 1, jeton_confirmation = NULL WHERE id = ?").run(v.id); rattacherAchats(v.id); }
+  res.writeHead(302, { Location: "/espace.html?confirmation=" + (v ? "ok" : "invalide") + "#achats" });
+  res.end();
+});
+route("POST", "/api/moi/confirmation", (req, b, u) => {
+  exiger(u);
+  if (u.email_confirme) return { ok: true, dejaConfirme: true };
+  limiter(req, "mail"); echec(req, "mail");
+  demanderConfirmation(u.id, u.email, u.prenom);
+  return { ok: true, envoye: !!process.env.SMTP_HOST };
+});
+
+/* Secteurs d'activité (liste gérée par le bureau) */
+route("GET", "/api/secteurs", () => ({ secteurs: db.prepare("SELECT id, nom FROM secteurs ORDER BY nom COLLATE NOCASE").all() }));
+route("POST", "/api/admin/secteurs", (req, b, u) => {
+  exiger(u, "admin");
+  const nom = txt(b.nom, 60);
+  if (!nom) throw new Erreur(400, "Indiquez le nom du secteur.");
+  if (db.prepare("SELECT id FROM secteurs WHERE nom = ?").get(nom)) throw new Erreur(409, "Ce secteur existe déjà.");
+  return { secteur: db.prepare("SELECT * FROM secteurs WHERE id = ?").get(db.prepare("INSERT INTO secteurs (nom) VALUES (?)").run(nom).lastInsertRowid) };
+});
+route("PUT", "/api/admin/secteurs/:id", (req, b, u, res, p) => {
+  exiger(u, "admin");
+  const nom = txt(b.nom, 60);
+  if (!nom) throw new Erreur(400, "Indiquez le nom du secteur.");
+  if (db.prepare("SELECT id FROM secteurs WHERE nom = ? AND id <> ?").get(nom, Number(p.id))) throw new Erreur(409, "Ce secteur existe déjà.");
+  db.prepare("UPDATE secteurs SET nom = ? WHERE id = ?").run(nom, Number(p.id));
+  return { ok: true };
+});
+route("DELETE", "/api/admin/secteurs/:id", (req, b, u, res, p) => {
+  exiger(u, "admin");
+  const id = Number(p.id);
+  db.prepare("DELETE FROM secteurs WHERE id = ?").run(id);
+  /* on le retire aussi des fiches qui l'avaient choisi */
+  db.prepare("SELECT id, secteurs FROM utilisateurs WHERE secteurs LIKE ?").all("%" + id + "%").forEach((v) => {
+    db.prepare("UPDATE utilisateurs SET secteurs = ? WHERE id = ?").run(JSON.stringify(secteursDe(v).filter((s) => s !== id)), v.id);
+  });
+  return { ok: true };
+});
+
+/* Annuaire des adhérentes : seulement celles qui y ont consenti, et seulement ce qu'elles ont choisi de montrer */
 route("GET", "/api/annuaire", (req, b, u) => {
   exiger(u);
   if (!adhesionActive(u)) return { acces: false, membres: [] };
-  return { acces: true, membres: db.prepare("SELECT id, prenom, nom, email, entreprise, activite, presentation, ville, site, instagram FROM utilisateurs WHERE role = 'adherente' AND annuaire = 1 AND adhesion = 'active' AND (adhesion_annee IS NULL OR adhesion_annee >= ?) ORDER BY prenom, nom").all(new Date().getFullYear()) };
+  const noms = {}; db.prepare("SELECT id, nom FROM secteurs").all().forEach((s) => { noms[s.id] = s.nom; });
+  const membres = db.prepare("SELECT * FROM utilisateurs WHERE role = 'adherente' AND annuaire = 1 AND adhesion = 'active' AND (adhesion_annee IS NULL OR adhesion_annee >= ?)").all(new Date().getFullYear())
+    .map((m) => {
+      const a = affichageDe(m), f = { id: m.id, nom: nomAffiche(m, a), pseudo: a.nom === "pseudo" };
+      if (a.email) f.email = m.email;
+      if (a.telephone && m.telephone) f.telephone = m.telephone;
+      if (a.entreprise) { f.entreprise = m.entreprise; f.activite = m.activite; }
+      if (a.secteurs) f.secteurs = secteursDe(m).filter((s) => noms[s]).map((s) => ({ id: s, nom: noms[s] }));
+      ["ville", "presentation", "site", "instagram"].forEach((k) => { if (a[k] && m[k]) f[k] = m[k]; });
+      return f;
+    }).sort((x, y) => x.nom.localeCompare(y.nom, "fr"));
+  return { acces: true, membres };
+});
+
+/* ---------- Achats, participations et avis ---------- */
+const achatsDe = (uid) => db.prepare("SELECT id, evenement, type, libelle, montant, date, presence FROM achats WHERE utilisateur_id = ? ORDER BY date DESC, id DESC").all(uid);
+/* Peut donner son avis : événement terminé, et un billet non marqué « absente » */
+const peutDonnerAvis = (uid, evId) => {
+  const e = evenementSite(evId);
+  return !!(e && estPasse(e) && db.prepare("SELECT id FROM achats WHERE utilisateur_id = ? AND evenement = ? AND presence <> 'absente'").get(uid, evId));
+};
+route("GET", "/api/mes-achats", (req, b, u) => {
+  exiger(u);
+  return { achats: achatsDe(u.id), avis: db.prepare("SELECT evenement, note, commentaire, statut FROM avis WHERE utilisateur_id = ?").all(u.id), emailConfirme: !!u.email_confirme };
+});
+route("POST", "/api/avis", (req, b, u) => {
+  exiger(u);
+  const ev = txt(b.evenement, 60), note = Number(b.note);
+  if (!peutDonnerAvis(u.id, ev)) throw new Erreur(403, "Vous pourrez donner votre avis après l'événement, si vous y avez participé.");
+  if (!(note >= 1 && note <= 5 && Number.isInteger(note))) throw new Erreur(400, "Choisissez une note de 1 à 5.");
+  db.prepare("INSERT INTO avis (utilisateur_id, evenement, note, commentaire) VALUES (?, ?, ?, ?) ON CONFLICT(utilisateur_id, evenement) DO UPDATE SET note = excluded.note, commentaire = excluded.commentaire, cree_le = datetime('now')")
+    .run(u.id, ev, note, txt(b.commentaire, 1000));
+  return { ok: true };
+});
+route("DELETE", "/api/avis", (req, b, u) => {
+  exiger(u);
+  db.prepare("DELETE FROM avis WHERE utilisateur_id = ? AND evenement = ?").run(u.id, txt(b.evenement, 60));
+  return { ok: true };
+});
+/* Avis publiés sur un événement (visibles de toutes et tous, signés du nom choisi dans la fiche) */
+route("GET", "/api/avis", (req) => {
+  const ev = new URL(req.url, "http://x").searchParams.get("evenement") || "";
+  const liste = db.prepare("SELECT a.note, a.commentaire, a.cree_le, u.prenom, u.nom, u.pseudo, u.affichage FROM avis a JOIN utilisateurs u ON u.id = a.utilisateur_id WHERE a.evenement = ? AND a.statut = 'publie' ORDER BY a.cree_le DESC").all(ev)
+    .map((a) => { const aff = affichageDe(a); return { note: a.note, commentaire: a.commentaire, date: a.cree_le.slice(0, 10), auteur: aff.nom === "pseudo" && a.pseudo ? a.pseudo : a.prenom }; });
+  const moyenne = liste.length ? Math.round(liste.reduce((s, a) => s + a.note, 0) / liste.length * 10) / 10 : null;
+  return { avis: liste, moyenne };
+});
+
+/* Notification HelloAsso : à déclarer dans HelloAsso (Mon compte > Intégrations et API > Notifications)
+   avec l'adresse https://VOTRE-SITE/api/helloasso?cle=VOTRE_CLE (variable HELLOASSO_CLE) */
+route("POST", "/api/helloasso", (req, b) => {
+  const cle = new URL(req.url, "http://x").searchParams.get("cle") || "";
+  const attendue = process.env.HELLOASSO_CLE || "";
+  if (!attendue || cle.length !== attendue.length || !crypto.timingSafeEqual(Buffer.from(cle), Buffer.from(attendue))) throw new Erreur(403, "Clé invalide.");
+  if (b.eventType !== "Order" || !b.data) return { ok: true, ignore: true };
+  const d = b.data, email = txt(d.payer && d.payer.email, 200).toLowerCase(), slug = txt(d.formSlug, 200);
+  if (!emailOk(email)) return { ok: true, ignore: true };
+  const type = d.formType === "Membership" ? "adhesion" : d.formType === "Event" ? "billet" : "autre";
+  /* l'événement du site dont le lien de billetterie contient ce formulaire HelloAsso */
+  const liensAdh = db.prepare("SELECT evenement, lien FROM billetterie").all();
+  const ev = slug && (evenementsSite().find((e) => e.billetterie && e.billetterie.indexOf("/" + slug) > -1) || liensAdh.find((l) => l.lien.indexOf("/" + slug) > -1));
+  const evId = ev ? (ev.id || ev.evenement) : "";
+  const v = db.prepare("SELECT id FROM utilisateurs WHERE email = ? AND email_confirme = 1").get(email);
+  const items = Array.isArray(d.items) && d.items.length ? d.items : [{ id: d.id, name: d.formName || slug, amount: d.amount && d.amount.total }];
+  items.forEach((it) => {
+    db.prepare("INSERT OR IGNORE INTO achats (utilisateur_id, email, evenement, type, libelle, montant, date, source, reference) VALUES (?, ?, ?, ?, ?, ?, ?, 'helloasso', ?)")
+      .run(v ? v.id : null, email, type === "adhesion" ? "" : evId, type, txt(it.name || d.formName || slug, 200), (Number(it.amount) || 0) / 100, txt(d.date, 10) || new Date().toISOString().slice(0, 10), "ha-" + txt(it.id || d.id, 60));
+  });
+  if (v) rattacherAchats(v.id);
+  return { ok: true };
+});
+
+/* Bureau : participations (ajout manuel pour AssoConnect, espèces…, présence) et modération des avis */
+route("GET", "/api/admin/participations", (req, b, u) => {
+  exiger(u, "admin");
+  return {
+    achats: db.prepare("SELECT a.*, u.prenom, u.nom FROM achats a LEFT JOIN utilisateurs u ON u.id = a.utilisateur_id ORDER BY a.date DESC, a.id DESC LIMIT 500").all(),
+    avis: db.prepare("SELECT a.id, a.evenement, a.note, a.commentaire, a.statut, a.cree_le, u.prenom, u.nom, u.email FROM avis a JOIN utilisateurs u ON u.id = a.utilisateur_id ORDER BY a.cree_le DESC LIMIT 300").all()
+  };
+});
+route("POST", "/api/admin/achats", (req, b, u) => {
+  exiger(u, "admin");
+  const email = txt(b.email, 200).toLowerCase();
+  if (!emailOk(email)) throw new Erreur(400, "Adresse e-mail invalide.");
+  const type = ["billet", "adhesion", "autre"].indexOf(b.type) > -1 ? b.type : "billet";
+  const evId = type === "billet" ? txt(b.evenement, 60) : "";
+  if (type === "billet" && !evenementSite(evId)) throw new Erreur(400, "Choisissez l'événement.");
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : new Date().toISOString().slice(0, 10);
+  const v = db.prepare("SELECT id FROM utilisateurs WHERE email = ? AND email_confirme = 1").get(email);
+  db.prepare("INSERT INTO achats (utilisateur_id, email, evenement, type, libelle, montant, date, source, reference, presence) VALUES (?, ?, ?, ?, ?, ?, ?, 'manuel', ?, ?)")
+    .run(v ? v.id : null, email, evId, type, txt(b.libelle, 200) || (evId ? evenementSite(evId).titre : type === "adhesion" ? "Cotisation " + date.slice(0, 4) : "Achat"),
+      Math.max(0, Number(b.montant) || 0), date, "man-" + crypto.randomBytes(8).toString("hex"), ["inscrite", "presente", "absente"].indexOf(b.presence) > -1 ? b.presence : "inscrite");
+  if (v) rattacherAchats(v.id);
+  return { ok: true, rattache: !!v };
+});
+route("PUT", "/api/admin/achats/:id", (req, b, u, res, p) => {
+  exiger(u, "admin");
+  if (["inscrite", "presente", "absente"].indexOf(b.presence) < 0) throw new Erreur(400, "Présence inconnue.");
+  db.prepare("UPDATE achats SET presence = ? WHERE id = ?").run(b.presence, Number(p.id));
+  return { ok: true };
+});
+route("DELETE", "/api/admin/achats/:id", (req, b, u, res, p) => {
+  exiger(u, "admin");
+  db.prepare("DELETE FROM achats WHERE id = ?").run(Number(p.id));
+  return { ok: true };
+});
+route("PUT", "/api/admin/avis/:id", (req, b, u, res, p) => {
+  exiger(u, "admin");
+  if (["publie", "masque"].indexOf(b.statut) < 0) throw new Erreur(400, "Statut inconnu.");
+  db.prepare("UPDATE avis SET statut = ? WHERE id = ?").run(b.statut, Number(p.id));
+  return { ok: true };
+});
+
+/* ---------- Événements organisés par les partenaires (publiés après validation du bureau) ---------- */
+const champsEvP = (b) => {
+  const e = { titre: txt(b.titre, 120), description: txt(b.description, 1500), debut: txt(b.debut, 16), fin: txt(b.fin, 16), lieu: txt(b.lieu, 200), tarif: txt(b.tarif, 120), lien: url(b.lien) };
+  if (!e.titre) throw new Erreur(400, "Donnez un titre à l'événement.");
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(e.debut)) throw new Erreur(400, "Indiquez la date et l'heure de début.");
+  if (e.fin && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(e.fin) || e.fin < e.debut)) throw new Erreur(400, "La fin doit être après le début.");
+  return e;
+};
+const monPartenaire = (u) => { const p = db.prepare("SELECT id FROM partenaires WHERE utilisateur_id = ?").get(u.id); if (!p) throw new Erreur(403, "Fiche partenaire introuvable."); return p.id; };
+route("GET", "/api/evenements-partenaires", () => ({
+  evenements: db.prepare("SELECT e.id, e.titre, e.description, e.debut, e.fin, e.lieu, e.tarif, e.lien, p.nom AS partenaire, p.logo, p.site FROM evenements_partenaires e JOIN partenaires p ON p.id = e.partenaire_id WHERE e.statut = 'publie' AND p.statut = 'publie' AND (CASE WHEN e.fin <> '' THEN e.fin ELSE e.debut END) >= ? ORDER BY e.debut")
+    .all(new Date(Date.now() - 4 * 36e5).toISOString().slice(0, 16))
+}));
+route("GET", "/api/mes-evenements", (req, b, u) => {
+  exiger(u, "partenaire");
+  return { evenements: db.prepare("SELECT * FROM evenements_partenaires WHERE partenaire_id = ? ORDER BY debut DESC").all(monPartenaire(u)) };
+});
+route("POST", "/api/mes-evenements", (req, b, u) => {
+  exiger(u, "partenaire");
+  const e = champsEvP(b), pid = monPartenaire(u);
+  db.prepare("INSERT INTO evenements_partenaires (partenaire_id, titre, description, debut, fin, lieu, tarif, lien) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(pid, e.titre, e.description, e.debut, e.fin, e.lieu, e.tarif, e.lien);
+  return { ok: true };
+});
+route("PUT", "/api/mes-evenements/:id", (req, b, u, res, p) => {
+  exiger(u, "partenaire");
+  const e = champsEvP(b);
+  /* toute modification repasse par la validation du bureau */
+  const r = db.prepare("UPDATE evenements_partenaires SET titre = ?, description = ?, debut = ?, fin = ?, lieu = ?, tarif = ?, lien = ?, statut = 'en_attente' WHERE id = ? AND partenaire_id = ?")
+    .run(e.titre, e.description, e.debut, e.fin, e.lieu, e.tarif, e.lien, Number(p.id), monPartenaire(u));
+  if (!r.changes) throw new Erreur(404, "Événement introuvable.");
+  return { ok: true };
+});
+route("DELETE", "/api/mes-evenements/:id", (req, b, u, res, p) => {
+  exiger(u, "partenaire");
+  db.prepare("DELETE FROM evenements_partenaires WHERE id = ? AND partenaire_id = ?").run(Number(p.id), monPartenaire(u));
+  return { ok: true };
+});
+route("PUT", "/api/admin/evenements-partenaires/:id", (req, b, u, res, p) => {
+  exiger(u, "admin");
+  if (["en_attente", "publie", "refuse"].indexOf(b.statut) < 0) throw new Erreur(400, "Statut inconnu.");
+  db.prepare("UPDATE evenements_partenaires SET statut = ? WHERE id = ?").run(b.statut, Number(p.id));
+  return { ok: true };
 });
 
 /* Documents : chaque profil ne reçoit que les siens */
@@ -457,7 +792,8 @@ http.createServer(async (req, res) => {
     if (!r) throw new Erreur(404, "Adresse inconnue.");
     const corps = req.method === "GET" ? {} : await lireCorps(req);
     const u = utilisateurCourant(req);
-    envoyer(res, 200, await r.fn(req, corps, u, res, params.groups || {}));
+    const resultat = await r.fn(req, corps, u, res, params.groups || {});
+    if (!res.headersSent) envoyer(res, 200, resultat); // une route peut répondre elle-même (redirection)
   } catch (e) {
     if (!(e instanceof Erreur)) console.error(e);
     envoyer(res, e instanceof Erreur ? e.code : 500, { erreur: e instanceof Erreur ? e.message : "Erreur du serveur." });
