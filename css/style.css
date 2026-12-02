@@ -879,3 +879,8 @@ body.sombre .ticket-opt.member { background: #4a1f2e; }
 .partner-event .event-body p:not(.event-sub) { color: var(--muted); font-size: .92rem; }
 .partner-event .event-foot a { font-weight: 600; color: var(--berry); }
 @media (max-width: 560px) { .annuaire-filtres .search input { min-width: 0; } .annuaire-filtres > * { flex: 1 1 100%; } .select-filtre select { width: 100%; } }
+
+/* Bureau : date de fin d'adhésion sous le statut */
+.fin-adhesion { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: .8rem; color: var(--muted); white-space: nowrap; }
+.fin-adhesion input { font: inherit; padding: .3em .5em; border-radius: 8px; border: 1.5px solid var(--line); background: var(--cream); color: var(--ink); }
+.fin-adhesion.expiree { color: #a3243d; font-weight: 600; }

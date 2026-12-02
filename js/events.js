@@ -218,14 +218,13 @@ window.WB_EVENTS = [
     categorie: "phare",
     titre: "Conférence Women Business",
     sousTitre: "4e édition · « Née pour impacter »",
-    debut: "2026-10-17T00:00", fin: "2026-10-17T23:59",
-    horaires: false, // heure non renseignée : le site n'affiche pas d'horaire
+    debut: "2026-10-17T18:30", fin: "2026-10-17T22:30",
     lieu: "Le Sensoriel, Baie-Mahault",
     confirme: true, complet: false,
     places: 0,
     billetterie: "",
     tarifs: { surInvitation: true, inclus: "événement privé, sur invitation" },
-    intervenantes: "",
+    intervenantes: "Avec Audrey Cornelie et Dolla",
     accroche: "Le rendez-vous des femmes d'aujourd'hui et de demain, pour échanger, créer des opportunités et avancer ensemble.",
     deroule: [],
     offert: ""

@@ -30,6 +30,7 @@
     return ok;
   };
   var dateFr = function (iso) { return iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : ""; };
+  var aujourdhuiGp = function () { return new Date(Date.now() - 4 * 36e5).toISOString().slice(0, 10); }; // date du jour en Guadeloupe
   var vide = function (txt) { return '<p class="empty-box">' + txt + "</p>"; };
 
   /* ---------------- En-tête ---------------- */
@@ -81,7 +82,11 @@
     var a = user.adhesionActive, d = user.adhesion === "demande";
     contenu.innerHTML = '<div class="dash-grid">' +
       '<section class="dash-card"><h3>Mon adhésion</h3>' +
-        (a ? '<span class="badge ok">Adhérente ' + esc(user.adhesionAnnee || new Date().getFullYear()) + "</span><p>Vous profitez du tarif adhérente sur tous nos événements et des offres de nos partenaires.</p>" :
+        (a ? '<span class="badge ok">Adhérente' + (user.adhesionFin ? " jusqu'au " + esc(dateFr(user.adhesionFin)) : "") + "</span>" +
+            (user.adhesionDebut ? '<p class="small-muted">Membre depuis le ' + esc(dateFr(user.adhesionDebut)) + "</p>" : "") +
+            "<p>Vous profitez du tarif adhérente sur tous nos événements et des offres de nos partenaires.</p>" +
+            (user.adhesionFin && user.adhesionFin <= new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) ? '<p><b>Votre adhésion se termine bientôt.</b> Renouvelez-la pour garder vos avantages : la nouvelle année s\'ajoute à la fin de celle en cours.</p><a class="btn btn-small" href="adherer.html#formulaire">Renouveler</a>' : "") :
+         user.adhesion === "active" && user.adhesionFin ? '<span class="badge past">Adhésion terminée le ' + esc(dateFr(user.adhesionFin)) + "</span><p>Renouvelez votre adhésion pour retrouver le tarif adhérente et les offres de nos partenaires.</p><a class=\"btn btn-small\" href=\"adherer.html#formulaire\">Renouveler</a>" :
          d ? '<span class="badge">Demande en cours</span><p>Nous avons bien reçu votre demande' + (user.formule ? " (" + esc(user.formule) + ")" : "") + ". Dès réception de votre cotisation, le bureau active votre adhésion : vos avantages apparaîtront ici.</p>" :
          '<span class="badge past">Non adhérente</span><p>Adhérez pour profiter du tarif réduit sur nos événements et des offres de nos partenaires.</p><a class="btn btn-small" href="adherer.html#formulaire">Adhérer</a>') +
       "</section>" +
@@ -412,8 +417,10 @@
               (u.emailConfirme ? "" : '<br><small class="non-confirme">Adresse non confirmée</small> <button class="linkish small" data-confirmer-email="' + u.id + '">Confirmer</button>') + "</td><td>" + esc(u.formule || "—") + "</td>" +
             "<td>" + (u.annuaire ? "Oui" : '<small>Non</small>') + "</td>" +
             '<td><select data-adhesion="' + u.id + '" aria-label="Adhésion de ' + esc(u.prenom) + '">' +
-              [["non", "Non adhérente"], ["demande", "Demande en cours"], ["active", "Active " + new Date().getFullYear()]].map(function (o) { return '<option value="' + o[0] + '"' + (u.adhesion === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") +
-            "</select></td></tr>";
+              [["non", "Non adhérente"], ["demande", "Demande en cours"], ["active", "Active"]].map(function (o) { return '<option value="' + o[0] + '"' + (u.adhesion === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") +
+            "</select>" +
+            (u.adhesion === "active" && u.adhesionFin ? '<label class="fin-adhesion' + (u.adhesionFin < aujourdhuiGp() ? " expiree" : "") + '">' + (u.adhesionFin < aujourdhuiGp() ? "Terminée le" : "Jusqu'au") +
+              ' <input type="date" data-fin="' + u.id + '" value="' + esc(u.adhesionFin) + '"></label>' : "") + "</td></tr>";
         }).join("") + "</tbody></table></div>" + (membres.length ? "" : vide("Aucun compte adhérente pour le moment."));
     }, erreur());
   };
@@ -487,7 +494,9 @@
 
   document.addEventListener("change", function (e) {
     var s = e.target.closest("[data-adhesion]");
-    if (s) API.adminUtilisateur(Number(s.dataset.adhesion), { adhesion: s.value }).then(function () { toast("Adhésion mise à jour."); }, erreur());
+    if (s) API.adminUtilisateur(Number(s.dataset.adhesion), { adhesion: s.value }).then(function () { VUES.membres(); toast(s.value === "active" ? "Adhésion activée pour un an." : "Adhésion mise à jour."); }, erreur());
+    var fin = e.target.closest("[data-fin]");
+    if (fin && fin.value) API.adminUtilisateur(Number(fin.dataset.fin), { adhesion: "active", adhesionFin: fin.value }).then(function () { VUES.membres(); toast("Date de fin enregistrée."); }, erreur());
     var pres = e.target.closest("[data-presence]");
     if (pres) API.adminPresence(Number(pres.dataset.presence), pres.value).then(function () { toast("Présence enregistrée."); }, erreur());
     var ty = e.target.closest("[data-achat-type]");
