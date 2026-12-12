@@ -952,3 +952,4 @@ body.sombre .ticket-opt.member { background: #4a1f2e; }
 .scan-alerte { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: #fde2e7; border: 2px solid #c62f4b; color: #7a1a2e; font-weight: 600; }
 .badge.tarif-adh { background: #efe3f7; color: #5a2a7a; }
 .badge.alerte { background: #fde2e7; color: #a3243d; }
+.mdp-oublie { justify-self: start; font-size: .88rem; color: var(--plum); }

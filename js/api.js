@@ -1,8 +1,9 @@
 /* =========================================================
    COMPTES, PARTENAIRES, OFFRES, BILLETTERIE
-   - Si le serveur Women Business répond (site hébergé sur le VPS),
-     tout passe par lui : vrais comptes, mots de passe protégés.
-   - Sinon (aperçu, fichier ouvert directement), le site passe en
+   - Sur le site en ligne (adresses de config.js), tout passe par
+     Supabase, projet « sites-clients », espace « womenbusiness » :
+     vrais comptes, e-mails de confirmation, données partagées.
+   - Ailleurs (aperçu, fichier ouvert directement), le site passe en
      MODE DÉMONSTRATION : les données restent dans ce navigateur.
    Toutes les fonctions renvoient une promesse.
    ========================================================= */
@@ -22,67 +23,116 @@
   /* jeton secret des QR codes (carte d'adhérente, billet) */
   var jeton = function () { var a = new Uint8Array(16); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); };
 
-  /* ---------------- Mode serveur ---------------- */
-  var http = function (methode, chemin, corps) {
-    return fetch(chemin, {
-      method: methode, credentials: "same-origin",
-      headers: corps ? { "Content-Type": "application/json" } : {},
-      body: corps ? JSON.stringify(corps) : undefined
-    }).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (d) {
-        if (!r.ok) throw Err(d.erreur || "Une erreur est survenue. Réessayez.");
-        return d;
-      });
-    }, function () { throw Err("Connexion impossible. Vérifiez votre accès à Internet."); });
+  /* ---------------- Mode en ligne : Supabase ----------------
+     Projet « sites-clients », espace « womenbusiness » (voir supabase.sql).
+     Actif seulement sur les adresses listées dans config.js (domaines) :
+     ailleurs (aperçu, fichier ouvert en local), le site reste en démonstration. */
+  var C = window.WB_CONFIG || {};
+  var hote = location.hostname;
+  var enLigne = !!(C.supabaseUrl && C.supabaseKey && window.supabase && /^https?:$/.test(location.protocol) &&
+    (C.domaines || []).some(function (d) { return hote === d || hote.slice(-(d.length + 1)) === "." + d; }));
+  var sb = enLigne ? window.supabase.createClient(C.supabaseUrl, C.supabaseKey, { db: { schema: C.schema || "womenbusiness" } }) : null;
+  var adresseSite = function () { return location.origin + location.pathname.replace(/[^/]*$/, ""); };
+  /* messages de Supabase traduits pour les visiteuses */
+  var traduire = function (m) {
+    m = String(m || "");
+    if (/Invalid login credentials/i.test(m)) return Err("E-mail ou mot de passe incorrect.");
+    if (/Email not confirmed/i.test(m)) { var e = Err("Votre adresse e-mail n'est pas encore confirmée : cliquez sur le lien reçu par e-mail (pensez aux courriers indésirables)."); e.code = "non_confirme"; return e; }
+    if (/already registered|already been registered/i.test(m)) return Err("Un compte existe déjà avec cette adresse. Connectez-vous.");
+    if (/Password should be at least|weak password/i.test(m)) return Err("Le mot de passe doit faire au moins 8 caractères.");
+    if (/rate limit|only request this after|too many/i.test(m)) return Err("Trop de demandes d'un coup. Réessayez dans quelques minutes.");
+    if (/Signups not allowed|signup is disabled/i.test(m)) return Err("Les inscriptions sont fermées pour le moment. Écrivez-nous.");
+    if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return Err("Connexion impossible. Vérifiez votre accès à Internet.");
+    if (/JWT|session/i.test(m) && /expired|missing|invalid/i.test(m)) return Err("Votre session a expiré : reconnectez-vous.");
+    return Err(m || "Une erreur est survenue. Réessayez.");
   };
-  var serveur = {
-    moi: function () { return http("GET", "/api/moi").then(function (d) { return d.utilisateur; }); },
-    inscription: function (d) { return http("POST", "/api/inscription", d).then(function (r) { return r.utilisateur; }); },
-    connexion: function (email, mdp) { return http("POST", "/api/connexion", { email: email, mdp: mdp }).then(function (r) { return r.utilisateur; }); },
-    deconnexion: function () { return http("POST", "/api/deconnexion", {}); },
-    majProfil: function (d) { return http("PUT", "/api/moi", d).then(function (r) { return r.utilisateur; }); },
-    demanderAdhesion: function (formule) { return http("POST", "/api/moi/adhesion", { formule: formule }).then(function (r) { return r.utilisateur; }); },
-    supprimerCompte: function () { return http("DELETE", "/api/moi", {}); },
-    partenairesPublics: function () { return http("GET", "/api/partenaires").then(function (r) { return r.partenaires; }); },
-    espace: function () { return http("GET", "/api/espace"); },
-    billetterie: function () { return http("GET", "/api/billetterie").then(function (r) { return r.liens || {}; }); },
-    majFiche: function (d) { return http("PUT", "/api/partenaire", d).then(function (r) { return r.utilisateur; }); },
-    mesOffres: function () { return http("GET", "/api/mes-offres").then(function (r) { return r.offres; }); },
-    creerOffre: function (d) { return http("POST", "/api/offres", d).then(function (r) { return r.offre; }); },
-    majOffre: function (id, d) { return http("PUT", "/api/offres/" + id, d).then(function (r) { return r.offre; }); },
-    supprimerOffre: function (id) { return http("DELETE", "/api/offres/" + id, {}); },
-    admin: function () { return http("GET", "/api/admin"); },
-    adminUtilisateur: function (id, d) { return http("PUT", "/api/admin/utilisateurs/" + id, d); },
-    adminPartenaire: function (id, statut) { return http("PUT", "/api/admin/partenaires/" + id, { statut: statut }); },
-    adminBilletterie: function (evenement, lien, code) { return http("PUT", "/api/admin/billetterie", { evenement: evenement, lien: lien, code: code }); },
-    annuaire: function () { return http("GET", "/api/annuaire"); },
-    documents: function () { return http("GET", "/api/documents").then(function (r) { return r.documents; }); },
-    creerDocument: function (d) { return http("POST", "/api/admin/documents", d); },
-    majDocument: function (id, d) { return http("PUT", "/api/admin/documents/" + id, d); },
-    supprimerDocument: function (id) { return http("DELETE", "/api/admin/documents/" + id, {}); },
-    renvoyerConfirmation: function () { return http("POST", "/api/moi/confirmation", {}); },
-    secteurs: function () { return http("GET", "/api/secteurs").then(function (r) { return r.secteurs; }); },
-    creerSecteur: function (nom) { return http("POST", "/api/admin/secteurs", { nom: nom }); },
-    majSecteur: function (id, nom) { return http("PUT", "/api/admin/secteurs/" + id, { nom: nom }); },
-    supprimerSecteur: function (id) { return http("DELETE", "/api/admin/secteurs/" + id, {}); },
-    mesAchats: function () { return http("GET", "/api/mes-achats"); },
-    donnerAvis: function (evenement, note, commentaire) { return http("POST", "/api/avis", { evenement: evenement, note: note, commentaire: commentaire }); },
-    supprimerAvis: function (evenement) { return http("DELETE", "/api/avis", { evenement: evenement }); },
-    avisEvenement: function (evenement) { return http("GET", "/api/avis?evenement=" + encodeURIComponent(evenement)); },
-    adminParticipations: function () { return http("GET", "/api/admin/participations"); },
-    adminAjouterAchat: function (d) { return http("POST", "/api/admin/achats", d); },
-    adminPresence: function (id, presence) { return http("PUT", "/api/admin/achats/" + id, { presence: presence }); },
-    adminSupprimerAchat: function (id) { return http("DELETE", "/api/admin/achats/" + id, {}); },
-    adminAvis: function (id, statut) { return http("PUT", "/api/admin/avis/" + id, { statut: statut }); },
-    evenementsPartenaires: function () { return http("GET", "/api/evenements-partenaires").then(function (r) { return r.evenements; }); },
-    mesEvenements: function () { return http("GET", "/api/mes-evenements").then(function (r) { return r.evenements; }); },
-    creerEvenement: function (d) { return http("POST", "/api/mes-evenements", d); },
-    majEvenement: function (id, d) { return http("PUT", "/api/mes-evenements/" + id, d); },
-    supprimerEvenement: function (id) { return http("DELETE", "/api/mes-evenements/" + id, {}); },
-    adminEvenementPartenaire: function (id, statut) { return http("PUT", "/api/admin/evenements-partenaires/" + id, { statut: statut }); },
-    verifier: function (type, jeton) { return http("GET", "/api/verifier?" + (type === "billet" ? "b=" : "c=") + encodeURIComponent(jeton)); },
-    nouvelleCarte: function () { return http("POST", "/api/moi/carte", {}); },
-    pointage: function (jeton, evenement) { return http("POST", "/api/admin/pointage", { jeton: jeton, evenement: evenement }); }
+  var rpc = function (fn, args) {
+    return sb.rpc(fn, args || {}).then(function (r) { if (r.error) throw traduire(r.error.message); return r.data; },
+      function (e) { throw traduire(e && e.message); });
+  };
+  var auth = function (p) { return p.then(function (r) { if (r.error) throw traduire(r.error.message); return r.data; }, function (e) { throw traduire(e && e.message); }); };
+  var moiSupa = function () {
+    return sb.auth.getSession().then(function (r) {
+      if (!r.data || !r.data.session) return null;
+      return rpc("moi").then(function (d) { return d.utilisateur; });
+    });
+  };
+  var supa = {
+    moi: moiSupa,
+    inscription: function (d) {
+      var email = String(d.email || "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return Promise.reject(Err("Adresse e-mail invalide."));
+      if (String(d.mdp || "").length < 8) return Promise.reject(Err("Le mot de passe doit faire au moins 8 caractères."));
+      if (!String(d.prenom || "").trim() || !String(d.nom || "").trim()) return Promise.reject(Err("Indiquez votre prénom et votre nom."));
+      if (d.type === "partenaire" && !String(d.entreprise || "").trim()) return Promise.reject(Err("Indiquez le nom de votre entreprise."));
+      return auth(sb.auth.signUp({ email: email, password: d.mdp, options: { emailRedirectTo: adresseSite() + "espace.html",
+        data: { site: "womenbusiness", type: d.type === "partenaire" ? "partenaire" : "adherente", prenom: d.prenom, nom: d.nom, telephone: d.telephone || "", entreprise: d.entreprise || "" } } }))
+        .then(function (r) {
+          if (r.session) return moiSupa(); // confirmation d'adresse désactivée dans Supabase
+          return { confirmationEnvoyee: true, email: email }; // un e-mail avec le lien de confirmation vient de partir
+        });
+    },
+    connexion: function (email, mdp) {
+      return auth(sb.auth.signInWithPassword({ email: String(email || "").trim().toLowerCase(), password: mdp || "" })).then(moiSupa);
+    },
+    deconnexion: function () { return sb.auth.signOut().then(function () { return { ok: true }; }); },
+    majProfil: function (d) {
+      var etapes = Promise.resolve(), courantEmail = (api.utilisateur() || {}).email, nouveau = String(d.email || "").trim().toLowerCase();
+      if (nouveau && nouveau !== courantEmail) etapes = etapes.then(function () { return auth(sb.auth.updateUser({ email: nouveau }, { emailRedirectTo: adresseSite() + "espace.html" })); });
+      if (d.mdp) etapes = etapes.then(function () { return auth(sb.auth.updateUser({ password: d.mdp })); });
+      return etapes.then(function () { return rpc("maj_profil", { d: d }); }).then(function (r) { return r.utilisateur; });
+    },
+    demanderAdhesion: function (formule) { return rpc("demander_adhesion", { formule: formule || "" }).then(function (r) { return r.utilisateur; }); },
+    supprimerCompte: function () { return rpc("supprimer_compte").then(function (r) { return sb.auth.signOut().then(function () { return r; }); }); },
+    partenairesPublics: function () { return rpc("partenaires_publics").then(function (r) { return r.partenaires; }); },
+    espace: function () { return rpc("espace"); },
+    billetterie: function () { return rpc("billetterie").then(function (r) { return r.liens || {}; }); },
+    majFiche: function (d) { return rpc("maj_fiche", { d: d }).then(function (r) { return r.utilisateur; }); },
+    mesOffres: function () { return rpc("mes_offres").then(function (r) { return r.offres; }); },
+    creerOffre: function (d) { return rpc("creer_offre", { d: d }).then(function (r) { return r.offre; }); },
+    majOffre: function (id, d) { return rpc("maj_offre", { oid: id, d: d }).then(function (r) { return r.offre; }); },
+    supprimerOffre: function (id) { return rpc("supprimer_offre", { oid: id }); },
+    admin: function () { return rpc("admin_donnees"); },
+    adminUtilisateur: function (id, d) { return rpc("admin_utilisateur", { uid: id, d: d }); },
+    adminPartenaire: function (id, statut) { return rpc("admin_partenaire", { pid: id, statut: statut }); },
+    adminBilletterie: function (evenement, lien, code) { return rpc("admin_billetterie", { evenement: evenement, lien: lien || "", code: code || "" }); },
+    annuaire: function () { return rpc("annuaire"); },
+    documents: function () { return rpc("documents").then(function (r) { return r.documents; }); },
+    creerDocument: function (d) { return rpc("creer_document", { d: d }); },
+    majDocument: function (id, d) { return rpc("maj_document", { did: id, d: d }); },
+    supprimerDocument: function (id) { return rpc("supprimer_document", { did: id }); },
+    renvoyerConfirmation: function (email) {
+      if (!email) return Promise.resolve({ ok: true, dejaConfirme: true });
+      return auth(sb.auth.resend({ type: "signup", email: email, options: { emailRedirectTo: adresseSite() + "espace.html" } })).then(function () { return { ok: true, envoye: true }; });
+    },
+    reinitialiserMdp: function (email) { return auth(sb.auth.resetPasswordForEmail(String(email || "").trim().toLowerCase(), { redirectTo: adresseSite() + "espace.html" })); },
+    changerMdp: function (mdp) { return auth(sb.auth.updateUser({ password: mdp })); },
+    secteurs: function () { return rpc("secteurs").then(function (r) { return r.secteurs; }); },
+    creerSecteur: function (nom) { return rpc("creer_secteur", { nom: nom }); },
+    majSecteur: function (id, nom) { return rpc("maj_secteur", { sid: id, nom: nom }); },
+    supprimerSecteur: function (id) { return rpc("supprimer_secteur", { sid: id }); },
+    mesAchats: function () { return rpc("mes_achats"); },
+    donnerAvis: function (evenement, note, commentaire) { return rpc("donner_avis", { evenement: evenement, note: note, commentaire: commentaire || "" }); },
+    supprimerAvis: function (evenement) { return rpc("supprimer_avis", { evenement: evenement }); },
+    avisEvenement: function (evenement) { return rpc("avis_evenement", { evenement: evenement }); },
+    adminParticipations: function () { return rpc("admin_participations"); },
+    adminAjouterAchat: function (d) { return rpc("admin_ajouter_achat", { d: d }); },
+    adminPresence: function (id, presence) { return rpc("admin_presence", { aid: id, presence: presence }); },
+    adminSupprimerAchat: function (id) { return rpc("admin_supprimer_achat", { aid: id }); },
+    adminAvis: function (id, statut) { return rpc("admin_avis", { vid: id, statut: statut }); },
+    evenementsPartenaires: function () { return rpc("evenements_partenaires").then(function (r) { return r.evenements; }); },
+    mesEvenements: function () { return rpc("mes_evenements").then(function (r) { return r.evenements; }); },
+    creerEvenement: function (d) { return rpc("creer_evenement", { d: d }); },
+    majEvenement: function (id, d) { return rpc("maj_evenement", { eid: id, d: d }); },
+    supprimerEvenement: function (id) { return rpc("supprimer_evenement", { eid: id }); },
+    adminEvenementPartenaire: function (id, statut) { return rpc("admin_evenement_partenaire", { eid: id, statut: statut }); },
+    verifier: function (type, jeton) { return rpc("verifier", { type: type === "billet" ? "billet" : "carte", jeton: jeton }); },
+    nouvelleCarte: function () { return rpc("nouvelle_carte"); },
+    pointage: function (jeton, evenement) { return rpc("pointage", { jeton: jeton, evenement: evenement || null }); },
+    /* le bureau tient à jour la copie des événements de js/events.js dans la base (dates, liens HelloAsso, tarifs) */
+    syncEvenements: function (liste) { return rpc("sync_evenements", { liste: liste }); },
+    /* lien « mot de passe oublié » : appelé quand la personne arrive depuis l'e-mail de réinitialisation */
+    surRecuperation: function (fn) { sb.auth.onAuthStateChange(function (evenement) { if (evenement === "PASSWORD_RECOVERY") fn(); }); }
   };
 
   /* ---------------- Mode démonstration ---------------- */
@@ -528,6 +578,10 @@
       var deja = a.presence === "presente"; a.presence = "presente"; sauver(b);
       return { ok: true, deja: deja, nom: nom, email: a.email, evenement: a.evenement, tarif: a.tarif || "", alerteTarif: a.tarif === "adherente" && !active(v || null) };
     }),
+    reinitialiserMdp: demo(function () { throw Err("En démonstration, il n'y a pas de mot de passe : choisissez un des comptes d'exemple."); }),
+    changerMdp: demo(function () { return { ok: true }; }),
+    syncEvenements: demo(function () { return { ok: true }; }),
+    surRecuperation: function () {},
     /* propre au mode démo : se connecter d'un clic avec un compte d'exemple */
     comptesDemo: [
       ["adherente@demo.fr", "Adhérente"],
@@ -540,10 +594,8 @@
   var api = { mode: "demo" };
   var choisir = function (impl, mode) { Object.keys(impl).forEach(function (k) { api[k] = impl[k]; }); api.mode = mode; };
   choisir(demoApi, "demo");
-  var essai = /^https?:$/.test(location.protocol) ?
-    fetch("/api/sante", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }) :
-    Promise.resolve(null);
-  api.pret = essai.then(function (d) { if (d && d.mode === "serveur") choisir(serveur, "serveur"); return api.mode; });
+  if (enLigne) choisir(supa, "supabase");
+  api.pret = Promise.resolve(api.mode);
 
   /* Utilisatrice connectée, partagée par toutes les pages */
   var courant = null, abonnes = [];
