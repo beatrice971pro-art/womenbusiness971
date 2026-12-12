@@ -49,7 +49,7 @@ window.WB_NEWS = [
       "- 20 à 30 % de professionnelles ambitieuses",
       "- 20 % d'étudiantes et de jeunes diplômées",
       "- Des investisseurs et des mentors",
-      "Merci à nos intervenantes, à nos partenaires et à toutes les participantes. Rendez-vous le 19 juin 2027 pour la 5e édition !"
+      "Merci à nos intervenantes, à nos partenaires et à toutes les participantes. Rendez-vous le 26 juin 2027 à l'Espace régional pour la 5e édition !"
     ]
   },
   {
@@ -57,24 +57,24 @@ window.WB_NEWS = [
     date: "2026-12-12",
     categorie: "Événements",
     titre: "Le programme 2027 est en ligne : huit rendez-vous pour entreprendre ensemble",
-    resume: "Vision board, Brain Apéro, Mom'preneur, grande conférence, atelier IA, Octobre Rose, atelier handicap et gala : découvrez l'année 2027 de Women Business.",
+    resume: "Je me choisis, Ti kozé business, Mumpreneur, La Conférence, atelier IA, Octobre Rose, atelier handicap et Awards : découvrez l'année 2027 de Women Business.",
     image: "img/conf-2025-groupe.jpg",
     aLaUne: true,
     evenement: "vision-board",
     contenu: [
       "Nous sommes heureuses de vous dévoiler le programme 2027 de Women Business : huit événements, de janvier à décembre, pour s'inspirer, se former, faire réseau et prendre soin de soi.",
       "## Une année en huit temps",
-      "- 16 janvier : Vision et objectifs 2027, atelier vision board",
-      "- 20 mars : Brain Apéro Ti Kozé Business sur le leadership féminin",
-      "- 22 mai : Mom'preneur, concilier vie de famille et vie pro",
-      "- 19 juin : la grande conférence Women Business, 5e édition",
-      "- 18 septembre : L'IA et l'entrepreneuriat",
-      "- 16 octobre : Entreprendre en rose, pour Octobre Rose",
-      "- 20 novembre : Femme, entrepreneure et en situation de handicap",
-      "- 11 décembre : la soirée de gala des Women Business Awards",
+      "- 16 janvier : Je me choisis, atelier vision board avec Emilie Julisson (Douce Hibiscus)",
+      "- 25 mars : Ti kozé business, afterwork à L'Escale",
+      "- 22 mai : Mumpreneur, atelier, déjeuner et soins au Ti Eden Villa",
+      "- 26 juin : La Conférence Women Business, 5e édition, avec Rosy Daily à l'Espace régional",
+      "- 18 septembre : L'IA et l'entrepreneuriat, avec Les Bonnifieurs",
+      "- Octobre : Octobre Rose en direct sur notre Instagram (date à préciser)",
+      "- 20 novembre : Entreprendre en situation de handicap",
+      "- Décembre : gala de charité et remise des trophées des Women Business Awards (date à venir)",
       "## Les adhérentes à l'honneur",
       "Comme chaque année, les adhérentes bénéficient d'un tarif réduit sur tous les événements. Et parce que nous voulons que chacune puisse participer, deux places solidaires gratuites sont réservées à chaque atelier.",
-      "Les inscriptions pour le vision board du 16 janvier sont ouvertes. Les places sont limitées à 20 participantes : ne tardez pas !"
+      "Les inscriptions pour le vision board du 16 janvier sont ouvertes. Les places sont limitées : ne tardez pas !"
     ]
   },
   {
@@ -113,7 +113,7 @@ window.WB_NEWS = [
       "## 2. Pensez par domaine",
       "Entreprise, finances, santé, famille, épanouissement : un objectif par domaine suffit. Mieux vaut cinq objectifs tenus que vingt oubliés en février.",
       "## 3. Trouvez une binôme",
-      "Confiez vos trois premières actions à une personne de confiance qui vous en reparlera dans trois mois. C'est exactement ce que nous ferons ensemble entre le vision board et le Brain Apéro de mars."
+      "Confiez vos trois premières actions à une personne de confiance qui vous en reparlera dans trois mois. C'est exactement ce que nous ferons ensemble entre le vision board et le Ti kozé business de mars."
     ]
   }
 ];
