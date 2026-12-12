@@ -87,7 +87,7 @@ window.WB_CONFIG = {
       texte: "Animée par Danitzia Logis, directrice artistique de Creola Mag et de Mango Butter.", panel: "Avec Yvelise Rubrice (décoration d'intérieur), Milène Paul (accompagnement des femmes) et Marydza Mulciba alias Miss Z (artiste et autrice)." },
     { num: "4e", date: "17 octobre 2026", lieu: "Le Sensoriel, Baie-Mahault", photo: "",
       texte: "Sur le thème « Née pour impacter », de 18 h 30 à 22 h 30, un événement privé sur invitation.", panel: "Avec Audrey Cornelie et Dolla." },
-    { num: "5e", date: "19 juin 2027", lieu: "Guadeloupe", photo: "", a_venir: true,
+    { num: "5e", date: "26 juin 2027", lieu: "Espace régional", photo: "", a_venir: true,
       texte: "La prochaine grande conférence : conférencières, table ronde, pitchs et vote du public.", panel: "" }
   ],
 

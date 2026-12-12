@@ -236,9 +236,9 @@
   var norm = function (s) { return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9' ]/g, " "); };
   var has = function (q, words) { return words.some(function (w) { return new RegExp("(^|\\s)" + w).test(q); }); };
   var link = function (href, txt) { return '<a href="' + href + '">' + txt + "</a>"; };
-  var evLine = function (e) { return "• <b>" + esc(e.titre) + "</b> : " + esc(WB.fmtLong(e.start)) + " à " + WB.fmtHeure(e.start); };
+  var evLine = function (e) { return "• <b>" + esc(e.titre) + "</b> : " + esc(WB.quand(e)) + (WB.horaire(e) ? ", " + esc(WB.horaire(e)) : ""); };
   var evDetail = function (e) {
-    return "<b>" + esc(e.titre) + "</b> (" + esc(e.sousTitre) + ")\n📅 " + esc(WB.fmtLong(e.start)) + ", de " + WB.fmtHeure(e.start) + " à " + WB.fmtHeure(e.end) +
+    return "<b>" + esc(e.titre) + "</b> (" + esc(e.sousTitre) + ")\n📅 " + esc(WB.quand(e)) + (WB.horaire(e) ? ", " + esc(WB.horaire(e)) : "") +
       "\n📍 " + esc(e.lieu) + (e.confirme ? "" : " (à confirmer)") + "\n💶 " + esc(WB.tarifTexte(e)) + "\n👥 " + e.places + " places\n" + link("agenda.html#evenement-" + e.id, "Voir le programme et s'inscrire →");
   };
   var EV_KEYS = { "vision-board": ["vision", "objectif", "board"], "brain-apero": ["brain", "apero", "afterwork", "leadership", "ti koze"], "mompreneur": ["mom", "maman", "mere", "famille", "enfant"],

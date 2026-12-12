@@ -17,6 +17,15 @@
   var dayNum = function (d) { return d.toLocaleDateString("fr-FR", { day: "numeric", timeZone: TZ }); };
   var monthIdx = function (d) { return Number(d.toLocaleDateString("en-US", { month: "numeric", timeZone: TZ })) - 1; };
   var now = function () { return new Date(); };
+  /* Date d'un événement, ou « Octobre 2027 · Date à préciser » si elle n'est pas encore fixée */
+  var quand = function (e) {
+    if (e.datePrecise !== false) return fmtLong(e.start);
+    var m = e.start.toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: TZ });
+    return m.charAt(0).toUpperCase() + m.slice(1) + " · " + (e.dateTexte || "Date à préciser");
+  };
+  /* Horaire : « 9 h à 13 h », un texte libre (horaires: "19 h à 23 h") ou rien (horaires: false) */
+  var horaire = function (e) { return typeof e.horaires === "string" ? e.horaires : e.horaires === false ? "" : fmtHeure(e.start) + " à " + fmtHeure(e.end); };
+  var heureDebut = function (e) { var h = horaire(e); return h ? h.split(" à ")[0] : ""; };
 
   EVENTS.forEach(function (e) { e.start = toDate(e.debut); e.end = toDate(e.fin); });
   NEWS.forEach(function (n) { n.d = toDate(n.date); });
@@ -76,19 +85,19 @@
       '<div class="news-body"><p class="news-meta"><span class="pill">' + esc(n.categorie) + "</span>" + fmtDate(n.d) + "</p><h3>" + esc(n.titre) + "</h3><p>" + esc(n.resume) + '</p><span class="more">Lire l\'article →</span></div></a>';
   };
   var eventCard = function (e) {
-    var badge = isPast(e) ? '<span class="badge past">Passé</span>' : e.complet ? '<span class="badge full">Complet</span>' : '<span class="badge">' + e.places + " places</span>";
+    var badge = isPast(e) ? '<span class="badge past">Passé</span>' : e.complet ? '<span class="badge full">Complet</span>' : (e.places ? '<span class="badge">' + e.places + " places</span>" : e.type === "En ligne" ? '<span class="badge">En ligne</span>' : "");
     return '<button class="event reveal' + (isPast(e) ? " past" : "") + '" data-event="' + e.id + '" data-cat="' + e.categorie + '">' +
-      '<div class="event-top"><div class="event-date"><b>' + dayNum(e.start) + "</b><span>" + MOIS[monthIdx(e.start)] + '</span></div><span class="event-type">' + esc(e.type) + "</span></div>" +
+      '<div class="event-top"><div class="event-date' + (e.datePrecise === false ? " imprecise" : "") + '"><b>' + (e.datePrecise === false ? MOIS[monthIdx(e.start)] : dayNum(e.start)) + "</b><span>" + (e.datePrecise === false ? "à venir" : MOIS[monthIdx(e.start)]) + '</span></div><span class="event-type">' + esc(e.type) + "</span></div>" +
       '<div class="event-body"><h3>' + esc(e.titre) + '</h3><p class="event-sub">' + esc(e.sousTitre) + "</p>" +
-      '<div class="event-foot"><span>' + (e.horaires === false ? MOIS[monthIdx(e.start)] + " " + e.start.getFullYear() : fmtHeure(e.start)) + " · <strong>" + tarifCourt(e) + "</strong></span>" + badge + "</div></div></button>";
+      '<div class="event-foot"><span>' + (e.datePrecise === false ? esc(e.dateTexte || "Date à préciser") : heureDebut(e) || MOIS[monthIdx(e.start)] + " " + e.start.getFullYear()) + " · <strong>" + tarifCourt(e) + "</strong></span>" + badge + "</div></div></button>";
   };
   var rgpd = function (txt) { return '<label class="check"><input type="checkbox" name="rgpd" required> ' + txt + "</label>"; };
 
   /* ---------- Compte à rebours ---------- */
   var renderNext = function (el) {
-    var next = upcoming()[0];
+    var next = upcoming().filter(function (e) { return e.datePrecise !== false; })[0];
     if (!next) { el.innerHTML = '<span class="tag">Saison 2028</span><h3>Le nouveau programme arrive bientôt</h3><p class="meta">Inscrivez-vous à la lettre pour être prévenue.</p>'; return; }
-    el.innerHTML = '<span class="tag">Prochain rendez-vous</span><h3>' + esc(next.titre) + '</h3><p class="meta">' + esc(fmtLong(next.start)) + " · " + fmtHeure(next.start) + "<br>" + esc(next.lieu) + (next.confirme ? "" : " (à confirmer)") + "</p>" +
+    el.innerHTML = '<span class="tag">Prochain rendez-vous</span><h3>' + esc(next.titre) + '</h3><p class="meta">' + esc(quand(next)) + (heureDebut(next) ? " · " + heureDebut(next) : "") + "<br>" + esc(next.lieu) + (next.confirme ? "" : " (à confirmer)") + "</p>" +
       '<div class="countdown"><div><b data-u="j">0</b><span>jours</span></div><div><b data-u="h">0</b><span>heures</span></div><div><b data-u="m">0</b><span>min</span></div><div><b data-u="s">0</b><span>sec</span></div></div>' +
       '<div class="next-actions">' + (next.billetterie ?
         '<a class="btn btn-gold" href="' + esc(next.billetterie) + '" target="_blank" rel="noopener">Prendre mon billet · ' + (next.tarifs.gratuit ? "Gratuit" : next.tarifs.nonAdherente + " €") + '</a><button class="btn btn-ghost light btn-small" data-event="' + next.id + '">Le programme</button>' :
@@ -262,7 +271,7 @@
     });
     if (inList) body += "</ul>";
     var ev = n.evenement && findEvent(n.evenement);
-    var evBox = ev && !isPast(ev) ? '<aside class="article-event"><p class="eyebrow">Événement lié</p><h3>' + esc(ev.titre) + "</h3><p>" + esc(fmtLong(ev.start)) + " · " + fmtHeure(ev.start) + '</p><button class="btn" data-event="' + ev.id + '">Voir et s\'inscrire</button></aside>' : "";
+    var evBox = ev && !isPast(ev) ? '<aside class="article-event"><p class="eyebrow">Événement lié</p><h3>' + esc(ev.titre) + "</h3><p>" + esc(quand(ev)) + (heureDebut(ev) ? " · " + heureDebut(ev) : "") + '</p><button class="btn" data-event="' + ev.id + '">Voir et s\'inscrire</button></aside>' : "";
     var others = NEWS.filter(function (x) { return x !== n; }).slice(0, 3);
     fill("#article",
       '<div class="wrap narrow"><a class="back" href="actualites.html">← Toutes les actualités</a>' +
@@ -345,13 +354,13 @@
     if (e.dressCode) extra += '<div class="callout"><strong>Dress code :</strong> ' + esc(e.dressCode) + "</div>";
     if (e.accessibilite) extra += '<div class="callout"><strong>Accessibilité :</strong> ' + esc(e.accessibilite) + "</div>";
     var inclus = e.tarifs.inclus.charAt(0).toUpperCase() + e.tarifs.inclus.slice(1);
-    return '<div class="m-head"><p class="eyebrow">' + esc(e.type) + " · " + esc(fmtLong(e.start)) + '</p><h2 id="modal-title">' + esc(e.titre) + '</h2><p class="lead">' + esc(e.sousTitre) + ". " + esc(e.accroche) + "</p></div>" +
-      '<div class="m-meta">' + (e.horaires === false ? "" : "<div><span>Horaire</span>" + fmtHeure(e.start) + " à " + fmtHeure(e.end) + "</div>") + "<div><span>Lieu" + (e.confirme ? "" : " pressenti") + "</span>" + esc(e.lieu) +
+    return '<div class="m-head"><p class="eyebrow">' + esc(e.type) + " · " + esc(quand(e)) + '</p><h2 id="modal-title">' + esc(e.titre) + '</h2><p class="lead">' + esc(e.sousTitre) + ". " + esc(e.accroche) + "</p></div>" +
+      '<div class="m-meta">' + (horaire(e) ? "<div><span>Horaire</span>" + esc(horaire(e)) + "</div>" : "") + "<div><span>Lieu" + (e.confirme ? "" : " pressenti") + "</span>" + esc(e.lieu) +
       "</div>" + (e.places ? "<div><span>Places</span>" + e.places + " maximum</div>" : "") + "<div><span>Tarif</span>" + tarifTexte(e) + "</div></div>" +
       '<p class="small-muted">' + esc(inclus) + "." + (e.intervenantes ? " " + esc(e.intervenantes) + "." : past ? "" : " Intervenantes annoncées prochainement.") + "</p>" + extra +
       (e.deroule && e.deroule.length ? '<h3>Au programme</h3><ol class="timeline">' + e.deroule.map(function (d) { return "<li><b>" + esc(d[0]) + "</b>" + esc(d[1]) + "</li>"; }).join("") + "</ol>" : "") +
       (e.offert ? '<div class="callout"><strong>Vous repartez avec :</strong> ' + esc(e.offert) + "</div>" : "") +
-      (past ? "" : '<div class="m-actions"><button class="btn btn-ghost btn-small" data-ics="' + e.id + '">＋ Ajouter à mon agenda</button><button class="btn btn-ghost btn-small" data-share="' + e.id + '">Partager</button></div>') +
+      (past ? "" : '<div class="m-actions">' + (e.datePrecise === false ? "" : '<button class="btn btn-ghost btn-small" data-ics="' + e.id + '">＋ Ajouter à mon agenda</button>') + '<button class="btn btn-ghost btn-small" data-share="' + e.id + '">Partager</button></div>') +
       (closed ? '<p class="callout" style="margin-top:20px">' + (past ? "Cet événement est terminé. Merci à toutes les participantes !" : "Complet ! Écrivez-nous pour être sur liste d'attente.") + "</p>" +
         (past ? '<section class="avis-zone"><h3>Avis des participantes</h3><div data-avis="' + e.id + '"><p class="small-muted">Chargement…</p></div></section>' : "") :
       '<section class="ticket"><h3>Billetterie</h3><div class="ticket-row">' +
@@ -359,7 +368,7 @@
           (e.billetterie ? '<a class="btn" href="' + esc(e.billetterie) + '" target="_blank" rel="noopener">' + (e.tarifs.gratuit ? "Réserver ma place" : "Acheter mon billet") + "</a>" : '<p class="small-muted">Billetterie en ligne bientôt ouverte : pré-inscrivez-vous ci-dessous.</p>') + "</div>" +
         (e.tarifs.gratuit ? "" : '<div class="ticket-opt member"><span>Tarif adhérente</span><b>' + e.tarifs.adherente + ' €</b><div data-member-ticket="' + e.id + '"></div></div>') +
       "</div></section>" +
-      (e.billetterie ? "" : '<form class="card form m-form" data-form="inscription" novalidate><input type="hidden" name="evenement" value="' + esc(e.titre + " · " + fmtLong(e.start)) + '"><h3>Je m\'inscris</h3>' +
+      (e.billetterie ? "" : '<form class="card form m-form" data-form="inscription" novalidate><input type="hidden" name="evenement" value="' + esc(e.titre + " · " + quand(e)) + '"><h3>Je m\'inscris</h3>' +
         '<div class="row2"><label>Prénom<input name="prenom" required autocomplete="given-name"></label><label>Nom<input name="nom" required autocomplete="family-name"></label></div>' +
         '<div class="row2"><label>E-mail<input type="email" name="email" required autocomplete="email"></label><label>Téléphone<input type="tel" name="telephone" autocomplete="tel"></label></div>' +
         '<div class="row2"><label>Tarif<select name="tarif">' + tarifOptions + '</select></label><label>Entreprise<input name="entreprise"></label></div>' +
@@ -544,5 +553,5 @@
 
   /* API utilisée par extras.js (accessibilité, compte, Women'IA) */
   window.WB = { openModal: openModal, closeModal: closeModal, openEvent: openEvent, findEvent: findEvent, upcoming: upcoming,
-    fmtLong: fmtLong, fmtHeure: fmtHeure, fmtDate: fmtDate, tarifTexte: tarifTexte, esc: esc, isPast: isPast };
+    fmtLong: fmtLong, fmtHeure: fmtHeure, quand: quand, horaire: horaire, fmtDate: fmtDate, tarifTexte: tarifTexte, esc: esc, isPast: isPast };
 })();

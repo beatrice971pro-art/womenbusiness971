@@ -964,14 +964,14 @@ end $$;
 
 -- Les événements de l'association (copie de js/events.js ; le bureau la tient à jour en ouvrant Mon espace)
 insert into womenbusiness.evenements (id, titre, debut, fin, billetterie, tarif_adherente, gratuit) values
-  ('vision-board', 'Vision et objectifs 2027', '2027-01-16T09:00', '2027-01-16T13:00', '', 15, false),
-  ('brain-apero', 'Brain Apéro Ti Kozé Business', '2027-03-20T17:00', '2027-03-20T21:00', '', 25, false),
-  ('mompreneur', 'Mom''preneur', '2027-05-22T09:00', '2027-05-22T16:00', '', 40, false),
-  ('conference', 'Grande conférence Women Business', '2027-06-19T18:30', '2027-06-19T22:30', '', 30, false),
+  ('vision-board', 'Je me choisis', '2027-01-16T14:00', '2027-01-16T18:00', '', 15, false),
+  ('brain-apero', 'Ti kozé business', '2027-03-25T18:30', '2027-03-25T20:00', '', 25, false),
+  ('mompreneur', 'Mumpreneur', '2027-05-22T09:30', '2027-05-22T16:00', '', 40, false),
+  ('conference', 'La Conférence Women Business', '2027-06-26T18:30', '2027-06-26T22:00', '', 30, false),
   ('ia', 'L''IA et l''entrepreneuriat', '2027-09-18T09:00', '2027-09-18T13:00', '', 15, false),
-  ('octobre-rose', 'Entreprendre en rose', '2027-10-16T09:00', '2027-10-16T17:00', '', 45, false),
-  ('handicap', 'Femme, entrepreneure et en situation de handicap', '2027-11-20T09:00', '2027-11-20T13:00', '', null, true),
-  ('gala', 'Women Business Awards', '2027-12-11T19:00', '2027-12-12T01:00', '', 75, false),
+  ('octobre-rose', 'Octobre Rose', '2027-10-01T00:00', '2027-10-31T23:59', '', null, true),
+  ('handicap', 'Entreprendre en situation de handicap', '2027-11-20T09:00', '2027-11-20T13:00', '', null, true),
+  ('gala', 'Women Business Awards', '2027-12-01T19:00', '2027-12-31T23:00', '', 75, false),
   ('conference-2026', 'Conférence Women Business', '2026-10-17T18:30', '2026-10-17T22:30', '', null, true)
 on conflict (id) do nothing;
 

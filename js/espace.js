@@ -108,7 +108,7 @@
   var a_carte = function () { return user.role === "adherente" && user.adhesionActive && user.carteJeton && window.WB_QR; };
   var prochain = function () {
     var n = WB.upcoming()[0];
-    return n ? "<p><b>" + esc(n.titre) + "</b><br>" + esc(WB.fmtLong(n.start)) + '</p><button class="btn btn-ghost btn-small" data-event="' + n.id + '">Programme et billets</button>' : "<p>Le programme arrive bientôt.</p>";
+    return n ? "<p><b>" + esc(n.titre) + "</b><br>" + esc(WB.quand(n)) + '</p><button class="btn btn-ghost btn-small" data-event="' + n.id + '">Programme et billets</button>' : "<p>Le programme arrive bientôt.</p>";
   };
 
   /* Annuaire des partenaires et offres (adhérentes, partenaires publiés, bureau) */
@@ -150,7 +150,7 @@
     API.billetterie().then(function (liens) {
       contenu.innerHTML = '<div class="tickets">' + evts.map(function (e) {
         var l = liens[e.id];
-        return '<article class="ticket-line"><div><b>' + esc(e.titre) + "</b><span>" + esc(WB.fmtLong(e.start)) + '</span></div><div class="ticket-prices"><s>' + e.tarifs.nonAdherente + " €</s> <b>" + e.tarifs.adherente + " €</b></div>" +
+        return '<article class="ticket-line"><div><b>' + esc(e.titre) + "</b><span>" + esc(WB.quand(e)) + '</span></div><div class="ticket-prices"><s>' + e.tarifs.nonAdherente + " €</s> <b>" + e.tarifs.adherente + " €</b></div>" +
           (l ? '<a class="btn btn-small" href="' + esc(l.lien) + '" target="_blank" rel="noopener">Acheter mon billet</a>' + (l.code ? '<small>Code : <code class="code">' + esc(l.code) + "</code></small>" : "") :
             '<span class="small-muted">Billetterie bientôt ouverte</span>') + "</article>";
       }).join("") + "</div>";
@@ -583,7 +583,7 @@
       contenu.innerHTML = '<p class="status-line">Le <b>lien public</b> (tarif normal) se renseigne dans le fichier <code>js/events.js</code>. Ici, collez le lien HelloAsso ou AssoConnect du <b>tarif adhérente</b> (ou le code promo) : seules les adhérentes le verront.</p>' +
         WB.upcoming().filter(function (e) { return !e.tarifs.gratuit; }).map(function (e) {
           var l = liens[e.id] || {};
-          return '<form class="card form ticket-admin" data-esp="billet" data-ev="' + e.id + '" novalidate><div><b>' + esc(e.titre) + "</b><span>" + esc(WB.fmtLong(e.start)) + " · " + e.tarifs.adherente + " € adhérente / " + e.tarifs.nonAdherente + " € public</span>" +
+          return '<form class="card form ticket-admin" data-esp="billet" data-ev="' + e.id + '" novalidate><div><b>' + esc(e.titre) + "</b><span>" + esc(WB.quand(e)) + " · " + e.tarifs.adherente + " € adhérente / " + e.tarifs.nonAdherente + " € public</span>" +
             '<span class="small-muted">Lien public : ' + (e.billetterie ? "renseigné ✓" : "à renseigner dans events.js") + "</span></div>" +
             '<label>Lien tarif adhérente<input type="url" name="lien" placeholder="https://www.helloasso.com/…" value="' + esc(l.lien || "") + '"></label>' +
             '<label>Code promo (facultatif)<input name="code" value="' + esc(l.code || "") + '"></label>' +
@@ -686,7 +686,7 @@
     if ((t = e.target.closest("[data-billet]"))) {
       var evb = WB.findEvent(t.dataset.billetEv), code = t.dataset.billet;
       WB.openModal('<div class="billet"><p class="eyebrow">Mon billet</p><h2 id="modal-title">' + esc(evb ? evb.titre : "Événement") + "</h2>" +
-        (evb ? '<p class="lead">' + esc(WB.fmtLong(evb.start)) + " · " + WB.fmtHeure(evb.start) + "<br>" + esc(evb.lieu) + "</p>" : "") +
+        (evb ? '<p class="lead">' + esc(WB.quand(evb)) + (WB.horaire(evb) ? " · " + esc(WB.horaire(evb)) : "") + "<br>" + esc(evb.lieu) + "</p>" : "") +
         '<div class="billet-qr">' + window.WB_QR.svg(window.WB_QR.lien("billet", code), "QR code de mon billet") + "</div>" +
         '<p class="billet-nom">' + esc(user.prenom + " " + user.nom) + '</p><p class="billet-code">Code : <code>' + esc(code) + "</code></p>" +
         '<p class="small-muted">Présentez ce QR code à l\'accueil : il est scanné pour enregistrer votre présence. Astuce : faites une capture d\'écran pour l\'avoir même sans connexion.</p>' +
