@@ -953,3 +953,12 @@ body.sombre .ticket-opt.member { background: #4a1f2e; }
 .badge.tarif-adh { background: #efe3f7; color: #5a2a7a; }
 .badge.alerte { background: #fde2e7; color: #a3243d; }
 .mdp-oublie { justify-self: start; font-size: .88rem; color: var(--plum); }
+
+/* Bureau : messages reçus par les formulaires */
+.messages { margin-top: 16px; }
+.message.traite { opacity: .6; }
+.message-champs { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 10px 0; font-size: .93rem; }
+.message-champs dt { color: var(--muted); font-weight: 600; }
+.message-champs dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.message .check { display: flex; gap: 6px; align-items: center; font-size: .88rem; }
+@media (max-width: 560px) { .message-champs { grid-template-columns: 1fr; } .message-champs dd { margin-bottom: 6px; } }

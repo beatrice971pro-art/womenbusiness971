@@ -71,6 +71,7 @@ ajouter **`womenbusiness`**. Garder ceux qui y sont déjà (**`lexpress`**, `pub
    | Password | le mot de passe de cette boîte |
 
    → **Save**.
+   **Autre solution, sans boîte OVH** : la boîte Gmail de l'association. Compte Google → *Sécurité* → activer la *Validation en deux étapes* → *Mots de passe des applications* → en créer un nommé « Supabase » (16 lettres, à copier tout de suite). Puis dans Supabase : Sender email et Username = `womenbusiness971@gmail.com`, Host = `smtp.gmail.com`, Port = `465`, Password = les 16 lettres.
    Bon à savoir : ce réglage vaut pour tout le projet. Si un jour l'outil du restaurant envoie un e-mail de mot de passe oublié, il partira aussi de cette adresse.
 
 **S7. Les e-mails en français.** **Authentication → Emails → Templates** :
@@ -94,6 +95,11 @@ Pour donner le rôle « bureau » à une autre personne, elle crée d'abord son 
 ```sql
 update womenbusiness.membres set role = 'admin' where email = 'SON-EMAIL';
 ```
+
+**S8 bis. Si l'ancienne version (espace `wb`) avait été installée.** Une première version du site utilisait un espace nommé `wb` (fichier `supabase-wb.sql`). Elle est remplacée par l'espace `womenbusiness`. Si vous aviez lancé `supabase-wb.sql` :
+- **Project Settings → Data API → Exposed schemas** : retirer `wb` (garder `womenbusiness`, `lexpress`, `public`, `graphql_public`) → *Save* ;
+- s'il contient des messages à garder, les noter d'abord (*SQL Editor* : `select * from wb.demandes;`), puis supprimer l'ancien espace : `drop schema wb cascade;`
+  Cela n'efface aucun identifiant de connexion (ils sont communs au projet) et ne touche ni au restaurant ni à `womenbusiness`.
 
 **S9. `js/config.js`** : rien à faire, l'adresse du projet et la clé *anon public* sont déjà remplies (les mêmes que pour L'Express).
 Cette clé est faite pour être publique. **Ne mettez jamais** la clé *service_role* ni la clé *Secret* dans un fichier du site.
@@ -154,7 +160,7 @@ nom `GitHub`, expiration **7 days** (il ne sert qu'à l'installation). Copier le
 | `SUPABASE_ACCESS_TOKEN` | le jeton de F1 |
 | `SUPABASE_PROJECT_ID` | `oyrheihunysjkfgtisle` (à vérifier : Supabase → *Project Settings → General → Project ID*) |
 
-**F3. Installer la fonction.** Onglet **Actions → Fonctions Supabase → Run workflow**. Coche verte = c'est installé.
+**F3. Installer la fonction.** (Il faut que l'étape **G1** soit faite : le bouton n'apparaît que lorsque les fichiers sont sur `main`.) Onglet **Actions** → dans la colonne de gauche **Fonctions Supabase** → bouton **Run workflow** → *Branch : main* → **Run workflow**. Coche verte = c'est installé.
 Vérifier dans Supabase → **Edge Functions** : `womenbusiness-helloasso` apparaît (à côté de `lexpress-comptes`).
 
 **F4. La clé secrète.** Inventer une clé d'au moins 30 lettres et chiffres (par exemple avec un générateur de mots de passe, **sans** caractères spéciaux).
@@ -189,6 +195,7 @@ https://oyrheihunysjkfgtisle.supabase.co/functions/v1/womenbusiness-helloasso?cl
 
 - **L'agenda** : modifier `js/events.js` sur GitHub. La base reçoit la nouvelle version automatiquement dès qu'une personne du bureau ouvre *Mon espace*.
 - **Les actualités** : `js/news.js`.
+- **Les formulaires du site** (adhésion, inscription, contact, partenariat, candidature aux Awards, lettre d'information) arrivent dans *Mon espace › Messages reçus* : « Répondre » ouvre un e-mail, « Traité » les range.
 - **Le bureau** fait tout depuis *Mon espace* : adhésions, partenaires et leurs événements, participations et avis, accueil et pointage (scan des billets), documents, secteurs, offres, billetterie adhérente.
 - **Après une mise à jour du site** contenant un nouveau `supabase.sql` : le recoller dans *SQL Editor → Run* (rien n'est effacé).
 - **Pause du projet** : un projet Supabase gratuit se met en pause après 7 jours sans aucune visite ; avec deux sites visités, cela n'arrive pas. S'il est en pause : supabase.com → le projet → *Restore*.
@@ -204,6 +211,7 @@ https://oyrheihunysjkfgtisle.supabase.co/functions/v1/womenbusiness-helloasso?cl
 | Le lien de l'e-mail mène à la page du restaurant | adresse non autorisée | étape **S5** |
 | « Les inscriptions sont fermées » | inscriptions désactivées | étape **S4** |
 | Le bureau ne voit pas les onglets du bureau | rôle pas encore donné | étape **S8** |
+| « Fonctions Supabase » n'apparaît pas dans l'onglet *Actions* | les fichiers ne sont pas encore sur `main` | étape **G1** |
 | Les paiements HelloAsso n'apparaissent pas | fonction, clé ou adresse de notification | étapes **F3** à **F5** (Supabase → *Edge Functions → womenbusiness-helloasso → Logs*) |
 | La caméra ne s'ouvre pas pour le pointage | site pas encore en HTTPS | étape **D4** ; en attendant, saisir le code du billet à la main |
 

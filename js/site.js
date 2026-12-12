@@ -446,7 +446,15 @@
     var btn = $("button[type=submit]", form);
     var success = function () { status.className = "form-status ok"; status.textContent = MERCI[type] || "Merci ! Votre message est envoyé, nous revenons vers vous très vite."; form.reset(); btn.disabled = false; };
 
-    if (C.formspree) {
+    /* site en ligne : la demande est enregistrée et le bureau la retrouve dans Mon espace › Messages reçus */
+    if (window.WB_API && window.WB_API.mode === "supabase") {
+      btn.disabled = true; status.className = "form-status"; status.textContent = "Envoi en cours…";
+      var donnees = {}; fd.forEach(function (v, k) { if (k !== "rgpd" && k !== "_subject" && typeof v === "string") donnees[k] = v; });
+      window.WB_API.envoyerDemande(type, donnees).then(function () {
+        success();
+        if (C.formspree) fetch(C.formspree, { method: "POST", body: fd, headers: { Accept: "application/json" } }).catch(function () {}); // copie par e-mail, si configurée
+      }, function (e) { btn.disabled = false; status.className = "form-status err"; status.textContent = e.message + " Vous pouvez aussi écrire à " + C.email + "."; });
+    } else if (C.formspree) {
       btn.disabled = true; status.className = "form-status"; status.textContent = "Envoi en cours…";
       fetch(C.formspree, { method: "POST", body: fd, headers: { Accept: "application/json" } })
         .then(function (r) { if (!r.ok) throw new Error(); success(); })

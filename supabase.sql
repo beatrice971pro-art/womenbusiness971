@@ -105,9 +105,19 @@ create table if not exists womenbusiness.evenements_partenaires (
   cree_le timestamptz not null default now()
 );
 
+-- Formulaires du site (adhésion, inscription, contact, partenariat, candidature aux Awards, lettre d'information)
+create table if not exists womenbusiness.demandes (
+  id bigserial primary key,
+  type text not null check (type in ('adhesion','inscription','contact','partenariat','candidature','newsletter')),
+  donnees jsonb not null default '{}', email text not null default '',
+  utilisateur uuid references womenbusiness.membres(user_id) on delete set null,
+  traite boolean not null default false, cree_le timestamptz not null default now()
+);
+create index if not exists demandes_date on womenbusiness.demandes (cree_le desc);
+
 -- Personne ne lit ni n'écrit les tables directement : tout passe par les fonctions.
 do $$ declare t text; begin
-  foreach t in array array['membres','partenaires','offres','billetterie','documents','secteurs','evenements','achats','dons','avis','evenements_partenaires'] loop
+  foreach t in array array['membres','partenaires','offres','billetterie','documents','secteurs','evenements','achats','dons','avis','evenements_partenaires','demandes'] loop
     execute format('alter table womenbusiness.%I enable row level security', t);
     execute format('revoke all on womenbusiness.%I from anon, authenticated', t);
   end loop;
@@ -891,6 +901,52 @@ begin
     on conflict (reference) do nothing;
   end loop;
   if uid is not null then perform womenbusiness._rattacher(uid); end if;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- ---------- Formulaires du site ----------
+-- Envoi par n'importe quelle visiteuse (connectée ou non) ; le bureau les lit dans Mon espace › Messages reçus
+create or replace function womenbusiness.envoyer_demande(type text, donnees jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare em text := lower(left(btrim(coalesce(donnees ->> 'email', '')), 200)); d jsonb := '{}'; k text;
+begin
+  if envoyer_demande.type not in ('adhesion','inscription','contact','partenariat','candidature','newsletter') then perform womenbusiness._erreur('Formulaire inconnu.'); end if;
+  if jsonb_typeof(donnees) <> 'object' or length(donnees::text) > 8000 then perform womenbusiness._erreur('Message trop long.'); end if;
+  if not womenbusiness._email_ok(em) then perform womenbusiness._erreur('Indiquez une adresse e-mail valide.'); end if;
+  -- anti-abus : 15 envois par adresse et par heure
+  if (select count(*) from womenbusiness.demandes where email = em and cree_le > now() - interval '1 hour') >= 15 then
+    perform womenbusiness._erreur('Trop d''envois d''un coup. Réessayez plus tard ou écrivez-nous directement.');
+  end if;
+  for k in select jsonb_object_keys(donnees) loop
+    continue when k in ('rgpd', '_subject') or k !~ '^[a-z_]{1,40}$';
+    d := d || jsonb_build_object(k, left(donnees ->> k, 2000));
+  end loop;
+  insert into womenbusiness.demandes (type, donnees, email, utilisateur)
+  values (envoyer_demande.type, d, em, (select user_id from womenbusiness.membres where user_id = auth.uid()));
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.admin_demandes() returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  return jsonb_build_object('demandes', (select coalesce(jsonb_agg(to_jsonb(x) order by x.cree_le desc), '[]')
+    from (select * from womenbusiness.demandes order by cree_le desc limit 1000) x));
+end $$;
+
+create or replace function womenbusiness.admin_demande(did bigint, traite boolean) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  update womenbusiness.demandes d set traite = coalesce(admin_demande.traite, false) where d.id = did;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.admin_supprimer_demande(did bigint) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  delete from womenbusiness.demandes where id = did;
   return '{"ok":true}'::jsonb;
 end $$;
 
