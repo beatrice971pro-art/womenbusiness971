@@ -971,3 +971,16 @@ body.sombre .ticket-opt.member { background: #4a1f2e; }
 .commission p span { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 600; color: var(--berry); }
 .commission-resp { color: var(--ink) !important; font-weight: 600; }
 .calendrier-lien { margin-top: 18px; }
+
+/* Page L'association : barre de sous-onglets, toujours visible sous l'en-tête */
+.sous-nav { position: sticky; top: 72px; z-index: 40; background: rgba(252, 247, 243, .95); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.sous-nav .wrap { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0; scrollbar-width: none; }
+.sous-nav .wrap::-webkit-scrollbar { display: none; }
+.sous-nav a { flex: none; padding: .45em 1.05em; border-radius: 999px; font-weight: 600; font-size: .9rem; color: var(--plum); text-decoration: none; border: 1.5px solid transparent; transition: background .15s, border-color .15s; }
+.sous-nav a:hover { border-color: var(--line); background: var(--card); }
+.sous-nav a.actif { background: var(--plum); color: #fff; }
+body[data-page="association"] section[id] { scroll-margin-top: 130px; }
+body.sombre .sous-nav { background: rgba(29, 20, 23, .95); }
+body.sombre .sous-nav a { color: #f6d3dc; }
+/* L'en-tête reste en haut pendant le défilement (son conteneur doit être collant, pas seulement l'en-tête) */
+#site-header { position: sticky; top: 0; z-index: 50; }

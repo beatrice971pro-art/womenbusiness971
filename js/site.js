@@ -141,6 +141,18 @@
   };
 
   pages.association = function () {
+    /* sous-onglets : la partie lue est mise en évidence */
+    var liens = $$(".sous-nav a");
+    if (liens.length && "IntersectionObserver" in window) {
+      var obs = new IntersectionObserver(function (entrees) {
+        entrees.forEach(function (en) {
+          if (!en.isIntersecting) return;
+          liens.forEach(function (l) { l.classList.toggle("actif", l.getAttribute("href") === "#" + en.target.id); });
+          var actif = $(".sous-nav a.actif"); if (actif && actif.scrollIntoView) actif.parentNode.scrollLeft = actif.offsetLeft - 16;
+        });
+      }, { rootMargin: "-140px 0px -55% 0px" });
+      liens.forEach(function (l) { var cible = $(l.getAttribute("href")); if (cible) obs.observe(cible); });
+    }
     fill("#don-bouton", boutonDon(""));
     fill("#don-fiscal", C.recuFiscal ? "Votre don ouvre droit à un reçu fiscal : 66 % de son montant est déductible de vos impôts, dans la limite de 20 % de vos revenus imposables." : "");
     /* Conseil d'administration : photo (ou initiales), rôle, mantra si renseigné */
