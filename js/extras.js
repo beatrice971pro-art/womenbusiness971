@@ -93,35 +93,49 @@
   var main = $("main"); if (main && !main.id) main.id = "contenu";
 
   /* =========================================================
-     2. MON COMPTE (prototype : les données restent dans le navigateur)
+     2. MON COMPTE
+     En ligne (clés Supabase dans js/config.js) : vrai compte membre.
+     Sinon : démonstration, les informations restent dans ce navigateur.
      ========================================================= */
-  var user = store.get("compte", null);
-  var saveUser = function () {
-    if (user) { store.set("compte", user); store.set("compte_archive", user); } else store.del("compte");
-    updateAccountBtn();
-  };
+  var DB = window.WBDB;
+  var user = null;
   var updateAccountBtn = function () {
     var lab = $("#account-btn .tool-label");
-    if (lab) lab.textContent = user ? user.prenom : "Mon compte";
+    if (lab) lab.textContent = user ? (user.prenom || "Mon compte") : "Mon compte";
     $("#account-btn").classList.toggle("is-on", !!user);
   };
-  var demoNote = '<p class="demo-note">Démonstration : aucun mot de passe n\'est enregistré et vos informations restent dans ce navigateur. L\'espace membre sera relié à un vrai service d\'adhésion au moment de la mise en ligne.</p>';
+  var demoNote = DB.enligne ?
+    '<p class="demo-note">Vos informations sont enregistrées de façon sécurisée et ne servent qu\'à gérer votre compte et votre adhésion à Women Business. Vous pouvez supprimer votre compte à tout moment.</p>' :
+    '<p class="demo-note">Démonstration : aucun mot de passe n\'est enregistré et vos informations restent dans ce navigateur. L\'espace membre sera relié à un vrai service d\'adhésion au moment de la mise en ligne.</p>';
+  var busy = function (f, on) { var b = $("button[type=submit]", f); if (b) b.disabled = on; };
+  var dire = function (st, ok, txt) { st.className = "form-status " + (ok ? "ok" : "err"); st.textContent = txt; };
+  var erreur = function (e) { return DB.francais ? DB.francais(e) : "Une erreur est survenue."; };
 
   var loginHtml = function (tab) {
     tab = tab || "connexion";
+    var oubli = DB.enligne ? '<p class="form-note"><button type="button" class="link-btn" data-tab="oubli">Mot de passe oublié ?</button></p>' : "";
+    var corps;
+    if (tab === "oubli") corps =
+      '<form class="form" data-account="oubli" novalidate><p>Indiquez votre e-mail : vous recevrez un lien pour choisir un nouveau mot de passe.</p><label>E-mail<input type="email" name="email" required autocomplete="email"></label><button class="btn" type="submit">Recevoir le lien</button><p class="form-status" role="status"></p></form>' +
+      '<p class="form-note"><button type="button" class="link-btn" data-tab="connexion">← Retour à la connexion</button></p>';
+    else if (tab === "connexion") corps =
+      '<form class="form" data-account="login" novalidate><label>E-mail<input type="email" name="email" required autocomplete="email"></label><label>Mot de passe<input type="password" name="mdp" required autocomplete="current-password"></label><button class="btn" type="submit">Se connecter</button><p class="form-status" role="status"></p></form>' + oubli;
+    else corps =
+      '<form class="form" data-account="signup" novalidate><div class="row2"><label>Prénom<input name="prenom" required autocomplete="given-name"></label><label>Nom<input name="nom" required autocomplete="family-name"></label></div>' +
+      '<label>E-mail<input type="email" name="email" required autocomplete="email"></label><label>Téléphone<input type="tel" name="telephone" autocomplete="tel"></label>' +
+      '<label>Entreprise ou projet<input name="entreprise" autocomplete="organization"></label><label>Mot de passe<input type="password" name="mdp" required minlength="8" autocomplete="new-password"></label>' +
+      '<label class="check"><input type="checkbox" name="rgpd" required> J\'accepte que mes données soient utilisées pour gérer mon compte.</label><button class="btn" type="submit">Créer mon compte</button><p class="form-status" role="status"></p></form>';
     return '<h2 id="modal-title">Mon compte</h2><p>Retrouvez vos inscriptions, votre adhésion et vos informations.</p>' +
-      '<div class="tabs" role="tablist"><button role="tab" data-tab="connexion" aria-selected="' + (tab === "connexion") + '">Se connecter</button><button role="tab" data-tab="creer" aria-selected="' + (tab === "creer") + '">Créer mon compte</button></div>' +
-      (tab === "connexion" ?
-        '<form class="form" data-account="login" novalidate><label>E-mail<input type="email" name="email" required autocomplete="email"></label><label>Mot de passe<input type="password" name="mdp" required autocomplete="current-password"></label><button class="btn" type="submit">Se connecter</button><p class="form-status" role="status"></p></form>' :
-        '<form class="form" data-account="signup" novalidate><div class="row2"><label>Prénom<input name="prenom" required autocomplete="given-name"></label><label>Nom<input name="nom" required autocomplete="family-name"></label></div>' +
-        '<label>E-mail<input type="email" name="email" required autocomplete="email"></label><label>Téléphone<input type="tel" name="telephone" autocomplete="tel"></label>' +
-        '<label>Entreprise ou projet<input name="entreprise" autocomplete="organization"></label><label>Mot de passe<input type="password" name="mdp" required minlength="8" autocomplete="new-password"></label>' +
-        '<label class="check"><input type="checkbox" name="rgpd" required> J\'accepte que mes données soient utilisées pour gérer mon compte.</label><button class="btn" type="submit">Créer mon compte</button><p class="form-status" role="status"></p></form>') +
-      demoNote;
+      (tab === "oubli" ? "" : '<div class="tabs" role="tablist"><button role="tab" data-tab="connexion" aria-selected="' + (tab === "connexion") + '">Se connecter</button><button role="tab" data-tab="creer" aria-selected="' + (tab === "creer") + '">Créer mon compte</button></div>') +
+      corps + demoNote;
+  };
+  var mdpHtml = function () {
+    return '<h2 id="modal-title">Nouveau mot de passe</h2><p>Choisissez votre nouveau mot de passe (8 caractères minimum).</p>' +
+      '<form class="form" data-account="mdp" novalidate><label>Nouveau mot de passe<input type="password" name="mdp" required minlength="8" autocomplete="new-password"></label><button class="btn" type="submit">Enregistrer</button><p class="form-status" role="status"></p></form>';
   };
   var dashHtml = function () {
     var ins = (user.inscriptions || []).slice().reverse();
-    var statut = user.adhesion === "active" ? '<span class="badge ok">Adhérente ' + new Date().getFullYear() + "</span>" :
+    var statut = user.adhesion === "active" ? '<span class="badge ok">Adhérente ' + new Date().getFullYear() + (user.formule ? " · " + esc(user.formule) : "") + "</span>" :
       user.adhesion === "demande" ? '<span class="badge">Demande en cours</span>' : '<span class="badge past">Non adhérente</span>';
     var next = WB.upcoming()[0];
     return '<div class="dash-head"><div class="dash-avatar">' + esc((user.prenom || "?").charAt(0) + (user.nom || "").charAt(0)) + '</div><div><h2 id="modal-title">Bonjour ' + esc(user.prenom) + " !</h2><p>" + esc(user.email) + "</p></div></div>" +
@@ -137,7 +151,7 @@
           '<p>Aucune inscription pour le moment. <a href="agenda.html">Découvrir l\'agenda</a></p>') + "</section>" +
       '<details class="dash-card wide"><summary><h3>Mes informations</h3></summary>' +
         '<form class="form" data-account="profil" novalidate><div class="row2"><label>Prénom<input name="prenom" required value="' + esc(user.prenom) + '"></label><label>Nom<input name="nom" required value="' + esc(user.nom) + '"></label></div>' +
-        '<div class="row2"><label>E-mail<input type="email" name="email" required value="' + esc(user.email) + '"></label><label>Téléphone<input type="tel" name="telephone" value="' + esc(user.telephone || "") + '"></label></div>' +
+        '<div class="row2"><label>E-mail<input type="email" name="email" required value="' + esc(user.email) + '"' + (DB.enligne ? ' readonly title="C\'est votre identifiant de connexion"' : "") + '></label><label>Téléphone<input type="tel" name="telephone" value="' + esc(user.telephone || "") + '"></label></div>' +
         '<label>Entreprise ou projet<input name="entreprise" value="' + esc(user.entreprise || "") + '"></label><button class="btn btn-small" type="submit">Enregistrer</button><p class="form-status" role="status"></p></form></details>' +
       '<div class="dash-foot"><button class="btn btn-ghost btn-small" data-account-action="logout">Se déconnecter</button><button class="link-danger" data-account-action="delete">Supprimer mon compte</button></div>' + demoNote;
   };
@@ -145,39 +159,53 @@
   window.WB.openAccount = openAccount;
   $("#account-btn").addEventListener("click", function () { openAccount(); });
 
+  var charger = function () {
+    return DB.session().then(function (u) { user = u; updateAccountBtn(); prefill(document); return u; }, function () { updateAccountBtn(); });
+  };
+
   document.addEventListener("click", function (e) {
     var t = e.target.closest("[data-tab]");
-    if (t && t.closest(".account")) { $(".account").innerHTML = loginHtml(t.dataset.tab); return; }
+    if (t && t.closest(".account")) { $(".account").innerHTML = loginHtml(t.dataset.tab); var i = $(".account input"); if (i) i.focus(); return; }
     var a = e.target.closest("[data-account-action]");
     if (!a) return;
-    if (a.dataset.accountAction === "logout") { user = null; saveUser(); WB.closeModal(); toast("Vous êtes déconnectée. À bientôt !"); }
-    if (a.dataset.accountAction === "delete" && confirm("Supprimer votre compte et toutes ses informations de ce navigateur ?")) { user = null; saveUser(); store.del("compte_archive"); WB.closeModal(); toast("Votre compte a été supprimé."); }
+    if (a.dataset.accountAction === "logout") {
+      DB.deconnecter().then(function () { user = null; updateAccountBtn(); WB.closeModal(); toast("Vous êtes déconnectée. À bientôt !"); });
+    }
+    if (a.dataset.accountAction === "delete" && confirm(DB.enligne ? "Supprimer définitivement votre compte, votre fiche membre et vos demandes ?" : "Supprimer votre compte et toutes ses informations de ce navigateur ?")) {
+      DB.supprimer().then(function () { user = null; updateAccountBtn(); WB.closeModal(); toast("Votre compte a été supprimé."); },
+        function (err) { toast(erreur(err)); });
+    }
   });
   document.addEventListener("submit", function (e) {
     var f = e.target.closest("form[data-account]"); if (!f) return;
     e.preventDefault();
-    var st = $(".form-status", f), ok = true;
+    var st = $(".form-status", f), ok = true, kind = f.dataset.account;
     $$("input", f).forEach(function (i) { var bad = !i.checkValidity(); i.classList.toggle("invalid", bad); if (bad) ok = false; });
-    if (!ok) { st.className = "form-status err"; st.textContent = f.dataset.account === "signup" ? "Complétez les champs obligatoires (mot de passe : 8 caractères minimum)." : "Complétez les champs obligatoires."; return; }
-    var d = {}; new FormData(f).forEach(function (v, k) { if (k !== "mdp" && k !== "rgpd") d[k] = String(v).trim(); });
-    if (f.dataset.account === "signup") { user = Object.assign({ inscriptions: [], adhesion: "non" }, d); saveUser(); toast("Bienvenue " + user.prenom + " !"); openAccount(); }
-    else if (f.dataset.account === "login") {
-      var saved = store.get("compte_archive", null);
-      user = saved && saved.email === d.email ? saved : { prenom: d.email.split("@")[0], nom: "", email: d.email, inscriptions: [], adhesion: "non" };
-      saveUser(); toast("Vous êtes connectée."); openAccount();
-    } else { Object.assign(user, d); saveUser(); st.className = "form-status ok"; st.textContent = "Informations enregistrées."; updateAccountBtn(); }
+    if (!ok) { dire(st, false, kind === "signup" || kind === "mdp" ? "Complétez les champs obligatoires (mot de passe : 8 caractères minimum)." : "Complétez les champs obligatoires."); return; }
+    var d = {}, mdp = ""; new FormData(f).forEach(function (v, k) { if (k === "mdp") mdp = String(v); else if (k !== "rgpd") d[k] = String(v).trim(); });
+    var echec = function (err) { busy(f, false); dire(st, false, erreur(err)); };
+    busy(f, true); st.className = "form-status"; st.textContent = "Un instant…";
+    if (kind === "signup") DB.creer(d, mdp).then(function (u) {
+      busy(f, false);
+      if (u && u.aConfirmer) { dire(st, true, "Presque fini ! Ouvrez l'e-mail que nous venons de vous envoyer et cliquez sur le lien pour activer votre compte."); return; }
+      user = u; updateAccountBtn(); prefill(document); toast("Bienvenue " + user.prenom + " !"); openAccount();
+    }, echec);
+    else if (kind === "login") DB.connecter(d.email, mdp).then(function (u) { user = u; updateAccountBtn(); prefill(document); toast("Vous êtes connectée."); openAccount(); }, echec);
+    else if (kind === "oubli") DB.oubli(d.email).then(function () { busy(f, false); dire(st, true, "Si un compte existe avec cette adresse, un e-mail vient de partir. Pensez à regarder dans les indésirables."); }, echec);
+    else if (kind === "mdp") DB.nouveauMdp(mdp).then(function () { WB.closeModal(); toast("Mot de passe modifié."); return charger(); }, echec);
+    else DB.enregistrer(user, d).then(function () { busy(f, false); dire(st, true, "Informations enregistrées."); updateAccountBtn(); }, echec);
   });
 
   /* Les formulaires du site alimentent le compte */
   document.addEventListener("wb:form", function (e) {
     if (!user) return;
-    var d = e.detail;
-    if (d.type === "inscription") { (user.inscriptions = user.inscriptions || []).push({ evenement: d.data.evenement, le: new Date().toLocaleDateString("fr-FR") }); saveUser(); }
-    if (d.type === "adhesion" && user.adhesion !== "active") { user.adhesion = "demande"; saveUser(); }
+    if (DB.enligne) { charger(); return; }       // la base a déjà enregistré la demande
+    DB.noter(e.detail.type, e.detail.data);
+    DB.session().then(function (u) { user = u; });
   });
   /* … et sont pré-remplis quand on est connectée */
   var prefill = function (root) {
-    if (!user) return;
+    if (!user || !root) return;
     $$("form[data-form]", root).forEach(function (f) {
       ["prenom", "nom", "email", "telephone", "entreprise"].forEach(function (k) {
         var i = f.querySelector('[name="' + k + '"]');
@@ -186,8 +214,10 @@
     });
   };
   new MutationObserver(function () { prefill($("#modal-content")); }).observe($("#modal-content"), { childList: true });
-  prefill(document);
+  /* Lien « mot de passe oublié » reçu par e-mail : on demande le nouveau mot de passe */
+  DB.surRecuperation(function () { WB.openModal('<div class="account">' + mdpHtml() + "</div>"); });
   updateAccountBtn();
+  charger();
 
   /* =========================================================
      3. CHATBOT WOMEN'IA
