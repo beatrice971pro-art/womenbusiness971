@@ -9,12 +9,12 @@
      une ligne qui commence par "- " devient un élément de liste
    - evenement : (facultatif) id d'un événement de l'agenda pour afficher un bouton d'inscription
    - aLaUne : true pour mettre l'article en avant sur l'accueil
-   Les articles ci-dessous sont des exemples à relire et adapter avant publication.
+   Articles publiés à la mise en ligne du site (12 décembre 2026).
    ========================================================= */
 window.WB_NEWS = [
   {
     id: "deux-ans-300-femmes",
-    date: "2026-11-15",
+    date: "2026-12-12",
     categorie: "Association",
     titre: "Deux ans, quatre conférences, plus de 300 femmes : le chemin parcouru",
     resume: "Fondée le 27 mai 2024 à Baie-Mahault, Women Business a déjà réuni plus de 300 femmes en Guadeloupe et en Martinique. Retour sur nos débuts.",
@@ -35,7 +35,7 @@ window.WB_NEWS = [
   },
   {
     id: "conference-2026-nee-pour-impacter",
-    date: "2026-10-17",
+    date: "2026-12-12",
     categorie: "Événements",
     titre: "« Née pour impacter » : la 4e conférence Women Business",
     resume: "Le 17 octobre 2026, la 4e édition de la conférence Women Business a réuni entrepreneuses, professionnelles et étudiantes au Sensoriel, à Baie-Mahault.",
@@ -54,7 +54,7 @@ window.WB_NEWS = [
   },
   {
     id: "programme-2027",
-    date: "2026-11-20",
+    date: "2026-12-12",
     categorie: "Événements",
     titre: "Le programme 2027 est en ligne : huit rendez-vous pour entreprendre ensemble",
     resume: "Vision board, Brain Apéro, Mom'preneur, grande conférence, atelier IA, Octobre Rose, atelier handicap et gala : découvrez l'année 2027 de Women Business.",
@@ -78,30 +78,8 @@ window.WB_NEWS = [
     ]
   },
   {
-    id: "awards-appel-candidatures",
-    date: "2026-11-18",
-    categorie: "Awards",
-    titre: "Women Business Awards 2027 : proposez les entrepreneures de l'année",
-    resume: "Six trophées seront remis le 11 décembre 2027. Vous pouvez dès maintenant proposer une candidate, ou votre propre candidature.",
-    image: "img/conf-2025-echange.jpg",
-    aLaUne: false,
-    evenement: "gala",
-    contenu: [
-      "Le 11 décembre 2027, la soirée de gala des Women Business Awards célébrera les femmes qui font bouger l'entrepreneuriat en Guadeloupe.",
-      "## Six trophées",
-      "- Entrepreneure de l'année",
-      "- Révélation de l'année, pour une jeune entreprise",
-      "- Prix de l'engagement, pour la membre la plus active",
-      "- Prix de l'innovation",
-      "- Coup de cœur du public, élu par vos votes en ligne",
-      "- Prix d'honneur, pour une femme inspirante de Guadeloupe",
-      "## Comment proposer une candidate ?",
-      "Remplissez le formulaire de la page Agenda (section Awards) ou écrivez-nous. Vous pouvez proposer une entrepreneure que vous admirez, ou vous proposer vous-même : il n'y a pas de fausse modestie chez Women Business !"
-    ]
-  },
-  {
     id: "partenaires-2027",
-    date: "2026-11-12",
+    date: "2026-12-12",
     categorie: "Partenaires",
     titre: "Entreprises, commerçantes, institutions : devenez partenaires de la saison 2027",
     resume: "Sponsoriser un trophée, offrir des cadeaux, prêter un service : il existe mille façons de soutenir l'entrepreneuriat féminin.",
@@ -121,7 +99,7 @@ window.WB_NEWS = [
   },
   {
     id: "conseil-objectifs",
-    date: "2026-11-05",
+    date: "2026-12-12",
     categorie: "Conseils",
     titre: "Trois conseils pour fixer ses objectifs d'entrepreneure avant janvier",
     resume: "Avant le vision board du 16 janvier, quelques pistes simples pour préparer votre année.",
