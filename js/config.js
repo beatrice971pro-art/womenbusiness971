@@ -61,12 +61,21 @@ window.WB_CONFIG = {
     { valeur: 500, prefixe: "", suffixe: "", label: "femmes : notre prochain objectif" }
   ],
 
-  // Le bureau (photo : chemin d'une image dans le dossier img/)
-  // À COMPLÉTER : ajoutez les autres membres du bureau sur le même modèle.
-  bureau: [
-    { nom: "Johana Alvarade-Mozar", role: "Présidente et fondatrice", photo: "img/presidente.jpg",
-      bio: "Jeune femme engagée et entrepreneuse, fondatrice de HAIRLY, marque de produits cosmétiques 100 % naturels." }
+  // Le conseil d'administration (page L'association)
+  // photo : chemin d'une image dans le dossier img/ (vide = initiales) · mantra : sa phrase, affichée entre guillemets (vide = rien)
+  // À COMPLÉTER : les photos et les mantras de chacune.
+  conseil: [
+    { nom: "Johana Alvarade-Mozar", role: "Présidente et fondatrice", photo: "img/presidente.jpg", mantra: "",
+      bio: "Entrepreneuse engagée, fondatrice de HAIRLY, marque de produits cosmétiques 100 % naturels." },
+    { nom: "Mélissa Mozar", role: "Vice-présidente", photo: "", mantra: "", bio: "" },
+    { nom: "Idrissa Zonzon", role: "Secrétaire", photo: "", mantra: "", bio: "" },
+    { nom: "Ophélie Thérésine", role: "Trésorier", photo: "", mantra: "", bio: "" }
   ],
+
+  // Le bureau et ses commissions (page L'association). La rubrique reste cachée tant que la liste est vide.
+  // À COMPLÉTER, sur ce modèle :
+  //   { nom: "Communication", mission: "Réseaux sociaux, visuels, relations presse", responsable: "Prénom Nom", membres: ["Prénom Nom", "Prénom Nom"] },
+  commissions: [],
 
   // Les éditions de la conférence
   editions: [

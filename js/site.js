@@ -143,11 +143,23 @@
   pages.association = function () {
     fill("#don-bouton", boutonDon(""));
     fill("#don-fiscal", C.recuFiscal ? "Votre don ouvre droit à un reçu fiscal : 66 % de son montant est déductible de vos impôts, dans la limite de 20 % de vos revenus imposables." : "");
-    fill("#bureau", C.bureau.map(function (m) {
-      var initials = m.nom.split(" ").map(function (w) { return w.charAt(0); }).join("").slice(0, 2);
+    /* Conseil d'administration : photo (ou initiales), rôle, mantra si renseigné */
+    fill("#conseil", (C.conseil || []).map(function (m) {
+      var initials = m.nom.split(" ").map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase();
       return '<article class="member reveal"><div class="avatar">' + (m.photo ? '<img src="' + esc(m.photo) + '" alt="' + esc(m.nom) + '">' : "<span>" + esc(initials) + "</span>") + "</div>" +
-        "<h3>" + esc(m.nom) + '</h3><p class="role">' + esc(m.role) + "</p><p>" + esc(m.bio) + "</p></article>";
+        "<h3>" + esc(m.nom) + '</h3><p class="role">' + esc(m.role) + "</p>" +
+        (m.mantra ? '<blockquote class="mantra">« ' + esc(m.mantra) + " »</blockquote>" : "") +
+        (m.bio ? "<p>" + esc(m.bio) + "</p>" : "") + "</article>";
     }).join(""));
+    /* Bureau et commissions : la rubrique n'apparaît que lorsqu'elle est remplie dans config.js */
+    if ((C.commissions || []).length) {
+      $("#commissions-section").hidden = false;
+      fill("#commissions", C.commissions.map(function (c) {
+        return '<article class="commission reveal"><h3>' + esc(c.nom) + "</h3>" + (c.mission ? "<p>" + esc(c.mission) + "</p>" : "") +
+          (c.responsable ? '<p class="commission-resp"><span>Responsable</span>' + esc(c.responsable) + "</p>" : "") +
+          (c.membres && c.membres.length ? '<p class="commission-membres"><span>Membres</span>' + c.membres.map(esc).join(" · ") + "</p>" : "") + "</article>";
+      }).join(""));
+    }
     fill("#editions", (C.editions || []).map(function (e) {
       return '<article class="edition reveal' + (e.a_venir ? " upcoming" : "") + '"><div class="edition-num">' + esc(e.num) + "<small>" + (e.a_venir ? "À venir · " : "") + esc(e.date) + "</small></div>" +
         "<div><h3>" + esc(e.lieu) + "</h3><p>" + esc(e.texte) + "</p>" + (e.panel ? "<p>" + esc(e.panel) + "</p>" : "") +
