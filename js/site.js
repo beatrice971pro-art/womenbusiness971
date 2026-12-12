@@ -354,18 +354,27 @@
 
     var fd = new FormData(form), type = form.dataset.form;
     var plain = {}; fd.forEach(function (v, k) { plain[k] = v; });
-    document.dispatchEvent(new CustomEvent("wb:form", { detail: { type: type, data: plain } }));
     var sujet = SUJETS[type] + (fd.get("evenement") ? " · " + fd.get("evenement") : "");
     fd.append("_subject", "[Site Women Business] " + sujet);
     var btn = $("button[type=submit]", form);
-    var success = function () { status.className = "form-status ok"; status.textContent = MERCI[type] || "Merci ! Votre message est envoyé, nous revenons vers vous très vite."; form.reset(); btn.disabled = false; };
+    var annoncer = function () { document.dispatchEvent(new CustomEvent("wb:form", { detail: { type: type, data: plain } })); };
+    var success = function () { status.className = "form-status ok"; status.textContent = MERCI[type] || "Merci ! Votre message est envoyé, nous revenons vers vous très vite."; form.reset(); btn.disabled = false; annoncer(); };
+    var failure = function () { btn.disabled = false; status.className = "form-status err"; status.textContent = "L'envoi a échoué. Écrivez-nous directement à " + C.email + "."; };
+    var formspree = function () { return fetch(C.formspree, { method: "POST", body: fd, headers: { Accept: "application/json" } }).then(function (r) { if (!r.ok) throw new Error(); }); };
+    var DB = window.WBDB;
 
-    if (C.formspree) {
+    if (DB && DB.enligne) {
+      /* enregistré dans la base (espace bureau) ; Formspree, s'il est configuré, prévient en plus par e-mail */
       btn.disabled = true; status.className = "form-status"; status.textContent = "Envoi en cours…";
-      fetch(C.formspree, { method: "POST", body: fd, headers: { Accept: "application/json" } })
-        .then(function (r) { if (!r.ok) throw new Error(); success(); })
-        .catch(function () { btn.disabled = false; status.className = "form-status err"; status.textContent = "L'envoi a échoué. Écrivez-nous directement à " + C.email + "."; });
+      DB.envoyer(type, plain)
+        .then(function () { if (C.formspree) formspree().catch(function () {}); success(); },
+              function () { return C.formspree ? formspree().then(success) : Promise.reject(); })
+        .catch(failure);
+    } else if (C.formspree) {
+      btn.disabled = true; status.className = "form-status"; status.textContent = "Envoi en cours…";
+      formspree().then(success).catch(failure);
     } else {
+      annoncer();
       var lines = [];
       fd.forEach(function (v, k) { if (k !== "rgpd" && k !== "_subject" && v) lines.push(k.charAt(0).toUpperCase() + k.slice(1) + " : " + v); });
       location.href = "mailto:" + C.email + "?subject=" + encodeURIComponent(sujet) + "&body=" + encodeURIComponent(lines.join("\n"));

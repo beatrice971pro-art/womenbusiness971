@@ -702,3 +702,5 @@ body.sans-anim .read-bar { transition: none; }
   .marquee-track { flex-wrap: wrap; width: auto; justify-content: center; } .marquee-track span:nth-child(n+10) { display: none; }
   .tilt { transform: none !important; }
 }
+.link-btn { border: 0; background: none; padding: 0; color: var(--plum); text-decoration: underline; cursor: pointer; font: inherit; font-size: .9rem; }
+.form-note { margin: 10px 0 0; text-align: center; }

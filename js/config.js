@@ -23,6 +23,14 @@ window.WB_CONFIG = {
   // ouvrent la messagerie de la visiteuse avec un e-mail pré-rempli.
   formspree: "",
 
+  // Base de données en ligne (projet Supabase partagé « sites-clients », espace « wb »).
+  // Collez ici la Project URL et la clé « anon public » (Project Settings > API) :
+  // ce sont les MÊMES que pour le restaurant. Voir LISEZMOI.md.
+  // Tant que c'est vide : comptes gardés dans le navigateur, formulaires par Formspree / e-mail.
+  supabaseUrl: "",
+  supabaseKey: "",
+  schema: "wb",
+
   // Lien de paiement en ligne de la cotisation (HelloAsso, SumUp…). Vide = masqué.
   paiementAdhesion: "",
 

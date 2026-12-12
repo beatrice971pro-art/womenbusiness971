@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#6b1530">
+  <title>Espace bureau · Women Business</title>
+  <link rel="icon" href="img/logo.png">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body { background: var(--sand, #f7f1ea); }
+    .bx { max-width: 1100px; margin: 0 auto; padding: 24px 18px 60px; }
+    .bx-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+    .bx-top img { height: 48px; }
+    .bx-top h1 { font-size: 1.5rem; margin: 0; flex: 1; }
+    .bx-card { background: #fff; border-radius: 16px; padding: 18px 20px; box-shadow: 0 2px 10px rgba(0,0,0,.05); margin-bottom: 14px; }
+    .bx-login { max-width: 420px; margin: 40px auto; }
+    .bx-tabs { display: flex; gap: 8px; margin: 0 0 14px; flex-wrap: wrap; }
+    .bx-tabs button { border: 0; background: #fff; border-radius: 999px; padding: 10px 18px; font: 600 .95rem var(--sans, sans-serif); cursor: pointer; color: var(--muted, #555); }
+    .bx-tabs button[aria-selected="true"] { background: var(--plum, #8a3a52); color: #fff; }
+    .bx-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+    .bx-bar select, .bx-bar input { padding: 8px 10px; border-radius: 10px; border: 1px solid #ddd; font: inherit; }
+    .bx-bar .grow { flex: 1; }
+    .dm-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+    .dm-head b { font-size: 1.05rem; }
+    .dm-head time { color: var(--muted, #666); font-size: .85rem; margin-left: auto; }
+    .dm dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 10px 0; font-size: .92rem; }
+    .dm dt { color: var(--muted, #666); }
+    .dm dd { margin: 0; white-space: pre-wrap; word-break: break-word; }
+    .dm.traite { opacity: .6; }
+    .dm-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    table.mb { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    table.mb th, table.mb td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #eee; vertical-align: top; }
+    table.mb select, table.mb input { padding: 6px 8px; border-radius: 8px; border: 1px solid #ddd; font: inherit; width: 100%; min-width: 90px; }
+    .scroll { overflow-x: auto; }
+    .empty { color: var(--muted, #666); text-align: center; padding: 30px 0; }
+    .count { display: inline-block; min-width: 1.6em; padding: 0 .4em; border-radius: 999px; background: #b3263f; color: #fff; font-size: .75rem; margin-left: 4px; }
+  </style>
+</head>
+<body>
+<div class="bx">
+  <div class="bx-top">
+    <img src="img/logo.png" alt="">
+    <h1>Espace bureau</h1>
+    <a class="btn btn-ghost btn-small" href="index.html">Voir le site</a>
+    <button class="btn btn-ghost btn-small" id="bx-out" hidden>Se déconnecter</button>
+  </div>
+  <div id="bx"></div>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/base.js"></script>
+<script>
+(function () {
+  "use strict";
+  var C = window.WB_CONFIG, DB = window.WBDB, root = document.getElementById("bx"), sb = null;
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var TYPES = { adhesion: "Adhésion", inscription: "Inscription", contact: "Contact", partenariat: "Partenariat", candidature: "Candidature Awards", newsletter: "Lettre d'info" };
+  var ADH = { non: "Non adhérente", demande: "Demande en cours", active: "Adhérente" };
+  var CHAMP = { prenom: "Prénom", nom: "Nom", candidate: "Candidate", email: "E-mail", telephone: "Téléphone", entreprise: "Entreprise", structure: "Structure",
+    activite: "Activité", situation: "Situation", formule: "Formule", soutien: "Soutien souhaité", evenement: "Événement", tarif: "Tarif", trophee: "Trophée",
+    objet: "Objet", description: "Description", besoins: "Besoins", message: "Message", statuts: "Statuts acceptés" };
+  var ORDRE = Object.keys(CHAMP);
+  var rang = function (k) { var i = ORDRE.indexOf(k); return i < 0 ? 99 : i; };
+  var valeur = function (v) { return v === "on" ? "oui" : v; };
+  var etat = { onglet: "demandes", type: "", statut: "nouveau", cherche: "", demandes: [], membres: [] };
+  var dateFr = function (d) { return new Date(d).toLocaleString("fr-FR", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }); };
+
+  if (!DB.enligne) {
+    root.innerHTML = '<div class="bx-card bx-login"><h2>Pas encore relié</h2><p>Les clés Supabase ne sont pas encore collées dans <b>js/config.js</b> (supabaseUrl et supabaseKey). Suivez le fichier LISEZMOI.md, puis revenez ici.</p></div>';
+    return;
+  }
+
+  var loginHtml = function (msg) {
+    return '<div class="bx-card bx-login"><h2>Connexion du bureau</h2>' +
+      '<form class="form" id="bx-login" novalidate><label>E-mail<input type="email" name="email" required autocomplete="email"></label>' +
+      '<label>Mot de passe<input type="password" name="mdp" required autocomplete="current-password"></label>' +
+      '<button class="btn" type="submit">Entrer</button><p class="form-status' + (msg ? " err" : "") + '" role="status">' + esc(msg || "") + "</p></form></div>";
+  };
+
+  var demarrer = function () {
+    return DB.client().then(function (c) { sb = c; return sb.auth.getSession(); }).then(function (r) {
+      var s = r.data && r.data.session;
+      if (!s) { root.innerHTML = loginHtml(); return; }
+      return sb.from("profils").select("nom").eq("user_id", s.user.id).maybeSingle().then(function (p) {
+        if (p.error) throw p.error;
+        document.getElementById("bx-out").hidden = false;
+        if (!p.data) { root.innerHTML = loginHtml("Ce compte (" + s.user.email + ") n'a pas accès à l'espace bureau. Voir LISEZMOI.md pour l'autoriser."); return; }
+        return charger();
+      });
+    }).catch(function (e) { root.innerHTML = loginHtml(DB.francais(e)); });
+  };
+
+  var charger = function () {
+    return Promise.all([
+      sb.from("demandes").select("*").order("cree_le", { ascending: false }).limit(2000),
+      sb.from("membres").select("*").order("cree_le", { ascending: false }).limit(5000)
+    ]).then(function (r) {
+      if (r[0].error) throw r[0].error; if (r[1].error) throw r[1].error;
+      etat.demandes = r[0].data; etat.membres = r[1].data; afficher();
+    });
+  };
+
+  var nouveaux = function () { return etat.demandes.filter(function (d) { return d.statut === "nouveau"; }).length; };
+  var correspond = function (o) { var q = etat.cherche.toLowerCase(); return !q || JSON.stringify(o).toLowerCase().indexOf(q) >= 0; };
+
+  var demandesHtml = function () {
+    var liste = etat.demandes.filter(function (d) { return (!etat.type || d.type === etat.type) && (!etat.statut || d.statut === etat.statut) && correspond(d); });
+    var opts = '<option value="">Tous les formulaires</option>' + Object.keys(TYPES).map(function (k) { return '<option value="' + k + '"' + (etat.type === k ? " selected" : "") + ">" + TYPES[k] + "</option>"; }).join("");
+    return '<div class="bx-bar"><select id="f-type">' + opts + '</select>' +
+      '<select id="f-statut"><option value="nouveau"' + (etat.statut === "nouveau" ? " selected" : "") + '>À traiter</option><option value="traite"' + (etat.statut === "traite" ? " selected" : "") + '>Déjà traitées</option><option value=""' + (!etat.statut ? " selected" : "") + ">Toutes</option></select>" +
+      '<input class="grow" id="f-cherche" type="search" placeholder="Rechercher un nom, un e-mail…" value="' + esc(etat.cherche) + '">' +
+      '<button class="btn btn-ghost btn-small" data-csv="demandes">Exporter (Excel)</button></div>' +
+      (liste.length ? liste.map(function (d) {
+        var champs = Object.keys(d.donnees || {}).filter(function (k) { return d.donnees[k]; }).sort(function (a, b) { return rang(a) - rang(b); });
+        var sujet = encodeURIComponent("Women Business · " + TYPES[d.type] + (d.evenement ? " · " + d.evenement : ""));
+        return '<article class="bx-card dm' + (d.statut === "traite" ? " traite" : "") + '"><div class="dm-head"><span class="badge' + (d.statut === "traite" ? " past" : "") + '">' + TYPES[d.type] + "</span><b>" + esc(d.nom || d.email || "Sans nom") + "</b>" +
+          (d.user_id ? '<span class="badge ok">a un compte</span>' : "") + "<time>" + dateFr(d.cree_le) + "</time></div>" +
+          "<dl>" + champs.map(function (k) { return "<dt>" + esc(CHAMP[k] || k) + "</dt><dd>" + esc(valeur(d.donnees[k])) + "</dd>"; }).join("") + "</dl>" +
+          '<div class="dm-actions">' + (d.email ? '<a class="btn btn-small" href="mailto:' + esc(d.email) + "?subject=" + sujet + '">Répondre par e-mail</a>' : "") +
+          '<button class="btn btn-ghost btn-small" data-statut="' + d.id + '">' + (d.statut === "traite" ? "Remettre à traiter" : "Marquer comme traitée ✓") + "</button>" +
+          '<button class="link-danger" data-suppr="' + d.id + '">Supprimer</button></div></article>';
+      }).join("") : '<div class="bx-card empty">Aucune demande ici.</div>');
+  };
+
+  var membresHtml = function () {
+    var liste = etat.membres.filter(correspond);
+    var nb = { active: 0, demande: 0 }; etat.membres.forEach(function (m) { nb[m.adhesion] = (nb[m.adhesion] || 0) + 1; });
+    return '<div class="bx-bar"><span><b>' + etat.membres.length + "</b> comptes · <b>" + nb.active + "</b> adhérentes · <b>" + nb.demande + "</b> demandes en cours</span>" +
+      '<input class="grow" id="f-cherche" type="search" placeholder="Rechercher…" value="' + esc(etat.cherche) + '">' +
+      '<button class="btn btn-ghost btn-small" data-csv="membres">Exporter (Excel)</button></div>' +
+      '<div class="bx-card scroll">' + (liste.length ? '<table class="mb"><thead><tr><th>Nom</th><th>Contact</th><th>Entreprise</th><th>Adhésion</th><th>Formule</th><th>Note du bureau</th></tr></thead><tbody>' +
+        liste.map(function (m) {
+          return '<tr data-membre="' + m.user_id + '"><td><b>' + esc(m.prenom + " " + m.nom) + "</b><br><small>depuis le " + new Date(m.cree_le).toLocaleDateString("fr-FR") + "</small></td>" +
+            '<td><a href="mailto:' + esc(m.email) + '">' + esc(m.email) + "</a><br>" + esc(m.telephone) + "</td><td>" + esc(m.entreprise) + "</td>" +
+            '<td><select data-champ="adhesion">' + Object.keys(ADH).map(function (k) { return '<option value="' + k + '"' + (m.adhesion === k ? " selected" : "") + ">" + ADH[k] + "</option>"; }).join("") + "</select></td>" +
+            '<td><select data-champ="formule"><option value=""></option>' + (C.formules || []).map(function (f) { return '<option' + (m.formule === f.nom ? " selected" : "") + ">" + esc(f.nom) + "</option>"; }).join("") +
+              (m.formule && !(C.formules || []).some(function (f) { return f.nom === m.formule; }) ? "<option selected>" + esc(m.formule) + "</option>" : "") + "</select></td>" +
+            '<td><input data-champ="note" value="' + esc(m.note) + '" placeholder="ex. payé le 12/01"></td></tr>';
+        }).join("") + "</tbody></table>" : '<div class="empty">Aucun compte pour le moment.</div>') + "</div>";
+  };
+
+  var afficher = function () {
+    var n = nouveaux();
+    document.title = (n ? "(" + n + ") " : "") + "Espace bureau · Women Business";
+    root.innerHTML = '<div class="bx-tabs" role="tablist">' +
+      '<button role="tab" data-onglet="demandes" aria-selected="' + (etat.onglet === "demandes") + '">Demandes reçues' + (n ? '<span class="count">' + n + "</span>" : "") + "</button>" +
+      '<button role="tab" data-onglet="membres" aria-selected="' + (etat.onglet === "membres") + '">Membres et adhésions</button>' +
+      '<button data-recharger>↻ Actualiser</button></div>' +
+      (etat.onglet === "demandes" ? demandesHtml() : membresHtml());
+  };
+
+  var csv = function (nom, lignes) {
+    var cols = Object.keys(lignes.reduce(function (a, l) { Object.keys(l).forEach(function (k) { a[k] = 1; }); return a; }, {}));
+    var cell = function (v) { v = v == null ? "" : String(v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var txt = "﻿" + [cols.join(";")].concat(lignes.map(function (l) { return cols.map(function (c) { return cell(l[c]); }).join(";"); })).join("\r\n");
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([txt], { type: "text/csv;charset=utf-8" }));
+    a.download = nom + "-" + new Date().toISOString().slice(0, 10) + ".csv"; a.click();
+  };
+  var oops = function (e) { alert(DB.francais(e)); };
+
+  root.addEventListener("submit", function (e) {
+    if (e.target.id !== "bx-login") return;
+    e.preventDefault();
+    var f = e.target, st = f.querySelector(".form-status");
+    st.className = "form-status"; st.textContent = "Un instant…";
+    sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.mdp.value }).then(function (r) {
+      if (r.error) throw r.error; return demarrer();
+    }).catch(function (err) { st.className = "form-status err"; st.textContent = DB.francais(err); });
+  });
+  root.addEventListener("click", function (e) {
+    var t;
+    if ((t = e.target.closest("[data-onglet]"))) { etat.onglet = t.dataset.onglet; etat.cherche = ""; afficher(); }
+    else if (e.target.closest("[data-recharger]")) charger().catch(oops);
+    else if ((t = e.target.closest("[data-statut]"))) {
+      var d = etat.demandes.filter(function (x) { return String(x.id) === t.dataset.statut; })[0];
+      var s = d.statut === "traite" ? "nouveau" : "traite";
+      sb.from("demandes").update({ statut: s }).eq("id", d.id).then(function (r) { if (r.error) throw r.error; d.statut = s; afficher(); }).catch(oops);
+    }
+    else if ((t = e.target.closest("[data-suppr]")) && confirm("Supprimer définitivement cette demande ?")) {
+      sb.from("demandes").delete().eq("id", t.dataset.suppr).then(function (r) {
+        if (r.error) throw r.error; etat.demandes = etat.demandes.filter(function (x) { return String(x.id) !== t.dataset.suppr; }); afficher();
+      }).catch(oops);
+    }
+    else if ((t = e.target.closest("[data-csv]"))) {
+      if (t.dataset.csv === "membres") csv("membres", etat.membres.map(function (m) { return { Prénom: m.prenom, Nom: m.nom, "E-mail": m.email, Téléphone: m.telephone, Entreprise: m.entreprise, Adhésion: ADH[m.adhesion], Formule: m.formule, Note: m.note, "Créé le": new Date(m.cree_le).toLocaleDateString("fr-FR") }; }));
+      else csv("demandes", etat.demandes.map(function (d) { return Object.assign({ Formulaire: TYPES[d.type], Reçue: dateFr(d.cree_le), État: d.statut === "traite" ? "traitée" : "à traiter", Nom: d.nom, "E-mail": d.email, Événement: d.evenement }, Object.keys(d.donnees || {}).sort(function (x, y) { return rang(x) - rang(y); }).reduce(function (o, k) { var l = CHAMP[k] || k; if (!(l in o) && !(k in { prenom: 1, nom: 1, email: 1, evenement: 1 })) o[l] = valeur(d.donnees[k]); return o; }, {})); }));
+    }
+  });
+  root.addEventListener("input", function (e) {
+    if (e.target.id === "f-cherche") { etat.cherche = e.target.value; var pos = e.target.selectionStart; afficher(); var i = document.getElementById("f-cherche"); i.focus(); i.setSelectionRange(pos, pos); }
+  });
+  root.addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.id === "f-type") { etat.type = t.value; afficher(); return; }
+    if (t.id === "f-statut") { etat.statut = t.value; afficher(); return; }
+    var tr = t.closest("[data-membre]"); if (!tr || !t.dataset.champ) return;
+    var m = etat.membres.filter(function (x) { return x.user_id === tr.dataset.membre; })[0], maj = {};
+    maj[t.dataset.champ] = t.value;
+    sb.from("membres").update(maj).eq("user_id", m.user_id).then(function (r) {
+      if (r.error) throw r.error; m[t.dataset.champ] = t.value;
+      if (t.dataset.champ === "adhesion") { afficher(); t = document.querySelector('[data-membre="' + m.user_id + '"] [data-champ="adhesion"]'); }
+      t.style.outline = "2px solid #1d6b3d"; setTimeout(function () { t.style.outline = ""; }, 900);
+    }).catch(oops);
+  });
+  document.getElementById("bx-out").addEventListener("click", function () { sb.auth.signOut().then(function () { location.reload(); }); });
+  /* nouvelles demandes : vérification toutes les 2 minutes tant que la page est ouverte */
+  setInterval(function () { if (sb && etat.demandes.length >= 0 && document.querySelector(".bx-tabs") && !document.activeElement.closest("table, .bx-bar")) charger().catch(function () {}); }, 120000);
+  demarrer();
+})();
+</script>
+</body>
+</html>
