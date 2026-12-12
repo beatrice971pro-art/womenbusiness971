@@ -1,3 +1,4 @@
 Bibliothèques tierces intégrées au site :
 - qrcode.js : qrcode-generator 1.4.4, Kazuhiko Arase, licence MIT (voir l en-tête du fichier)
 - jsQR.js : jsQR 1.4.0, Cosmo Wolfe, licence Apache 2.0 (voir jsQR-LICENSE.txt)
+- supabase.js : supabase-js 2.45.4 (Supabase, licence MIT), même fichier que le site de L'Express

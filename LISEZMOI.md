@@ -1,0 +1,245 @@
+# Women Business — mise en ligne et configuration
+
+Site : **https://women-business971.fr** · Espace membres : **https://women-business971.fr/espace.html**
+
+Le site fonctionne comme celui de Restaurant L'Express :
+
+| | Où | Coût |
+|---|---|---|
+| **Les pages du site** | GitHub Pages (dépôt `womenbusiness971`) | gratuit |
+| **Les comptes et les données** (adhérentes, partenaires, offres, billets, avis…) | Supabase, projet **`sites-clients`** (le même que L'Express), dans un espace à part nommé **`womenbusiness`** | gratuit |
+| **Le nom de domaine** | OVH, `women-business971.fr` ✓ | déjà payé |
+| **Les paiements** (billets, cotisations, dons) | HelloAsso (ou AssoConnect) | gratuit pour l'association |
+
+Les données de Women Business et celles du restaurant ne se mélangent pas : chaque site a son espace et ses règles.
+Une personne peut utiliser le même e-mail et le même mot de passe sur les deux sites, mais un compte Women Business ne donne **aucun** accès à l'outil du restaurant, et inversement.
+
+## Ce qu'il y a dans le dossier
+
+| Fichier | À quoi il sert |
+|---|---|
+| `index.html`, `association.html`, `agenda.html`, `actualites.html`, `article.html`, `partenaires.html`, `adherer.html`, `contact.html` | les pages publiques |
+| `espace.html` | **Mon espace** : adhérentes, partenaires et bureau (connexion par e-mail + mot de passe) |
+| `verifier.html` | la page qui s'ouvre quand on scanne une carte d'adhérente ou un billet (QR code) |
+| `js/config.js` | **les réglages** : connexion à Supabase (déjà remplie), coordonnées, lien de don |
+| `js/events.js` | **l'agenda** : dates, lieux, tarifs, liens HelloAsso au tarif normal |
+| `js/news.js` | les actualités |
+| `supabase.sql` | l'espace `womenbusiness` dans la base : à coller dans Supabase (on peut le relancer après chaque mise à jour, rien n'est effacé) |
+| `supabase/functions/womenbusiness-helloasso` | la fonction serveur qui reçoit les paiements HelloAsso |
+| `.github/workflows/` | l'installation automatique de cette fonction depuis GitHub |
+| `CNAME` | le nom de domaine pour GitHub (ne pas supprimer) |
+| `css/`, `img/`, `js/` (autres fichiers), `js/vendor/` | ne pas toucher (styles, images, programmes, bibliothèques) |
+
+---
+
+## Étape 1 — Supabase : l'espace Women Business (20 minutes)
+
+Le projet **`sites-clients`** existe déjà (créé pour L'Express). On y ajoute seulement l'espace de Women Business.
+
+**S1.** supabase.com → se connecter → ouvrir le projet **`sites-clients`**.
+
+**S2. Créer l'espace.** Menu de gauche **SQL Editor** → *New query* → coller **tout** le contenu de `supabase.sql` → **Run**.
+Le résultat, en bas, doit afficher `{"ok": true, "mode": "supabase"}`.
+On pourra relancer ce même fichier après une mise à jour du site : rien n'est effacé.
+
+**S3. Rendre l'espace visible pour le site.** **Project Settings** (roue dentée) → **Data API** → *Exposed schemas* :
+ajouter **`womenbusiness`**. Garder ceux qui y sont déjà (**`lexpress`**, `public`, `graphql_public`) → **Save**.
+**Sans cette étape, le site affiche une erreur à la connexion.**
+
+**S4. Autoriser les inscriptions.** **Authentication → Sign In / Providers** :
+- **Allow new users to sign up** → **activé**.
+  Pour L'Express, ce réglage avait été désactivé. Le réactiver est sans risque pour le restaurant : un compte créé sur le site de Women Business n'a aucun accès à l'outil du restaurant (seules les personnes inscrites dans `lexpress.profils` y entrent).
+- Rubrique **Email** : **Confirm email** → **activé** (l'adhérente doit cliquer sur le lien reçu pour activer son compte) ; *Minimum password length* : **8**.
+
+**S5. Adresses autorisées.** **Authentication → URL Configuration** :
+- *Site URL* : **ne pas changer** (elle reste celle du restaurant).
+- *Redirect URLs* → **Add URL**, trois fois :
+  `https://women-business971.fr/**` · `https://www.women-business971.fr/**` · `https://beatrice971pro-art.github.io/**`
+  → **Save**. (Ce sont les pages vers lesquelles les e-mails de confirmation et de mot de passe oublié peuvent renvoyer.)
+
+**S6. L'envoi des e-mails (important).** L'expéditeur fourni par Supabase n'envoie que **quelques e-mails par heure** : c'est fait pour les essais, pas pour une association. Il faut brancher une vraie boîte e-mail :
+1. Chez OVH : **Web Cloud → Emails** → votre domaine → créer l'adresse **`contact@women-business971.fr`** (un compte e-mail est souvent inclus avec le domaine ; sinon, l'offre e-mail la moins chère suffit).
+2. Dans Supabase : **Authentication → Emails → SMTP Settings** → **Enable custom SMTP** :
+
+   | Champ | Valeur |
+   |---|---|
+   | Sender email | `contact@women-business971.fr` |
+   | Sender name | `Women Business` |
+   | Host | `ssl0.ovh.net` |
+   | Port | `465` |
+   | Username | `contact@women-business971.fr` |
+   | Password | le mot de passe de cette boîte |
+
+   → **Save**.
+   Bon à savoir : ce réglage vaut pour tout le projet. Si un jour l'outil du restaurant envoie un e-mail de mot de passe oublié, il partira aussi de cette adresse.
+
+**S7. Les e-mails en français.** **Authentication → Emails → Templates** :
+- **Confirm signup** : *Subject* = `Confirmez votre adresse · Women Business`, et dans *Message body*, remplacer tout par le modèle de l'annexe A → **Save**.
+- **Reset password** (mot de passe oublié) : *Subject* = `Choisissez un nouveau mot de passe`, corps = annexe B → **Save**. (Ce modèle est neutre, car il sert aussi au restaurant.)
+- **Change email address** (facultatif) : *Subject* = `Confirmez votre nouvelle adresse e-mail`, corps = annexe C.
+
+**S8. Votre accès « bureau ».** Votre identifiant existe déjà (celui de l'outil du restaurant) : même e-mail, même mot de passe.
+**SQL Editor** → *New query* → coller, en mettant **votre** e-mail → **Run** (résultat attendu : *Success*) :
+```sql
+insert into womenbusiness.membres (user_id, email, role, prenom, nom, adhesion)
+  select id, lower(email), 'admin', 'Béatrice', '', 'active' from auth.users where email = 'VOTRE-EMAIL'
+on conflict (user_id) do update set role = 'admin';
+```
+Vérifier (doit afficher une ligne avec `admin`) :
+```sql
+select prenom, role, email from womenbusiness.membres where role = 'admin';
+```
+Si la requête n'ajoute rien, c'est que cet e-mail n'a pas encore d'identifiant : **Authentication → Users → Add user → Create new user** (cocher *Auto Confirm User*), puis relancer la requête.
+Pour donner le rôle « bureau » à une autre personne, elle crée d'abord son compte sur le site, puis :
+```sql
+update womenbusiness.membres set role = 'admin' where email = 'SON-EMAIL';
+```
+
+**S9. `js/config.js`** : rien à faire, l'adresse du projet et la clé *anon public* sont déjà remplies (les mêmes que pour L'Express).
+Cette clé est faite pour être publique. **Ne mettez jamais** la clé *service_role* ni la clé *Secret* dans un fichier du site.
+
+---
+
+## Étape 2 — GitHub : mettre le site en ligne (10 minutes)
+
+**G1. Les fichiers sur la branche `main`.** Le site est prêt sur la branche `claude/vigilant-davinci-di8fhh` du dépôt `womenbusiness971`.
+Sur la page du dépôt, GitHub propose **Compare & pull request** (sinon : onglet *Pull requests → New pull request*, *compare* = cette branche) → **Create pull request** → **Merge pull request** → **Confirm merge**.
+*(Autre solution : **Add file → Upload files** sur `main`, et glisser **le contenu** du dossier `womenbusiness971` du zip.)*
+
+**G2. Dépôt public.** GitHub Pages gratuit exige un dépôt **public** : *Settings → General → Danger Zone → Change visibility → Public*.
+Aucun secret n'est dans le dépôt : seule la clé *anon public*, faite pour être publique.
+
+**G3. Activer GitHub Pages.** *Settings → Pages* : *Source* = **Deploy from a branch**, *Branch* = **main**, dossier **/ (root)** → **Save**.
+
+**G4. Vérifier.** Après 1 à 2 minutes : `https://beatrice971pro-art.github.io/womenbusiness971/` affiche le site.
+
+**Mettre à jour plus tard** : modifier un fichier sur GitHub (icône crayon → *Commit changes*) ; le site se met à jour seul en 1 à 2 minutes.
+
+---
+
+## Étape 3 — Le nom de domaine OVH (15 minutes + attente)
+
+**D1. (Recommandé) Protéger le domaine côté GitHub** : photo de profil → **Settings → Pages → Add a domain** → `women-business971.fr` →
+GitHub affiche un enregistrement **TXT** (`_github-pages-challenge-beatrice971pro-art`) à ajouter chez OVH (D2), puis **Verify**.
+
+**D2. La zone DNS chez OVH** : **Web Cloud → Noms de domaine → `women-business971.fr` → Zone DNS** :
+- **supprimer** les enregistrements **A** et **AAAA** du domaine nu (ils pointent vers la page d'attente d'OVH) et l'entrée **`www`** existante ;
+- **ne pas toucher** aux enregistrements **MX**, **SPF** et à ceux qui commencent par `autoconfig`, `autodiscover` ou `_` (ils servent aux e-mails de l'étape S6) ;
+- **ajouter 4 enregistrements A** (sous-domaine vide) : `185.199.108.153` · `185.199.109.153` · `185.199.110.153` · `185.199.111.153` ;
+- (facultatif) **4 enregistrements AAAA** : `2606:50c0:8000::153` · `2606:50c0:8001::153` · `2606:50c0:8002::153` · `2606:50c0:8003::153` ;
+- **ajouter 1 CNAME** : sous-domaine `www` → cible `beatrice971pro-art.github.io.` (avec le point final) ;
+- le cas échéant, le **TXT** de D1.
+
+**D3.** Sur GitHub, dans le dépôt : *Settings → Pages → Custom domain* = `women-business971.fr` → **Save**
+(le fichier `CNAME` du dépôt contient déjà ce domaine : ne pas le supprimer).
+
+**D4.** Attendre que le contrôle DNS soit vert (de quelques minutes à 24 h), puis cocher **Enforce HTTPS**.
+Le HTTPS est indispensable : sans lui, la caméra (scan des billets) et la connexion ne fonctionnent pas.
+
+**D5.** Ouvrir **https://women-business971.fr** : le site s'affiche.
+
+---
+
+## Étape 4 — HelloAsso : billets, cotisations et dons enregistrés tout seuls (15 minutes)
+
+À chaque paiement, HelloAsso prévient le site. Le billet, la cotisation ou le don apparaît alors dans l'espace de la personne (même e-mail), et une cotisation active l'adhésion pour un an. Sans cette étape, tout le reste fonctionne : le bureau saisit alors les paiements à la main (*Mon espace › Participations et avis*).
+
+**F1. Un jeton Supabase pour GitHub.** Supabase → photo de profil → **Account → Access Tokens → Generate new token** :
+nom `GitHub`, expiration **7 days** (il ne sert qu'à l'installation). Copier le jeton tout de suite (il ne s'affiche qu'une fois).
+
+**F2. Les deux secrets dans GitHub.** Dépôt `womenbusiness971` → *Settings → Secrets and variables → Actions → New repository secret*, deux fois :
+
+| Name (tapé à la main, en MAJUSCULES) | Secret |
+|---|---|
+| `SUPABASE_ACCESS_TOKEN` | le jeton de F1 |
+| `SUPABASE_PROJECT_ID` | `oyrheihunysjkfgtisle` (à vérifier : Supabase → *Project Settings → General → Project ID*) |
+
+**F3. Installer la fonction.** Onglet **Actions → Fonctions Supabase → Run workflow**. Coche verte = c'est installé.
+Vérifier dans Supabase → **Edge Functions** : `womenbusiness-helloasso` apparaît (à côté de `lexpress-comptes`).
+
+**F4. La clé secrète.** Inventer une clé d'au moins 30 lettres et chiffres (par exemple avec un générateur de mots de passe, **sans** caractères spéciaux).
+Supabase → **Edge Functions → Secrets** (ou *Manage secrets*) → **Add new secret** : *Name* = `HELLOASSO_CLE`, *Value* = la clé → **Save**.
+
+**F5. Brancher HelloAsso.** HelloAsso → **Mon compte → Intégrations et API → Notifications** (« URL de callback ») → coller :
+```
+https://oyrheihunysjkfgtisle.supabase.co/functions/v1/womenbusiness-helloasso?cle=LA-CLE-DE-F4
+```
+→ **Enregistrer**. Ensuite, si vous avez pris un jeton de 7 jours en F1, vous pouvez le supprimer (*Access Tokens → … → Delete*) : la fonction reste installée.
+
+**F6. Les liens de paiement sur le site :**
+- **Billets au tarif normal** : dans `js/events.js`, pour chaque événement, coller le lien HelloAsso dans `billetterie: ""`.
+- **Billets au tarif adhérente** : créer sur HelloAsso un tarif (ou un formulaire) réservé, puis le coller dans *Mon espace › Billetterie adhérente* (seules les adhérentes le voient ; au pointage, le site signale un billet adhérente acheté sans adhésion).
+- **Dons** : créer un formulaire de don HelloAsso et coller son lien dans `js/config.js` → `don: ""`.
+- **Cotisation** : le lien du formulaire d'adhésion HelloAsso dans `js/config.js` → `paiementAdhesion: ""`.
+
+---
+
+## Étape 5 — Vérifications (10 minutes)
+
+**V1.** https://women-business971.fr → **Mon compte → Créer mon compte** avec une adresse personnelle de test → le message *« Vérifiez votre boîte mail »* s'affiche.
+**V2.** Ouvrir l'e-mail reçu (expéditeur Women Business) → cliquer le lien → *Mon espace* s'ouvre, connectée.
+**V3.** Sur un autre appareil, se connecter avec **votre** compte bureau → *Mon espace › Adhésions* : le compte de test apparaît → choisir **Active** : « Jusqu'au … » s'affiche (un an).
+**V4.** Avec le compte de test : *Mon adhésion* montre la **carte d'adhérente** et son QR code. Le scanner avec l'appareil photo d'un téléphone : la page affiche « Adhérente Women Business ».
+**V5.** *Mon compte → Mot de passe oublié ?* → l'e-mail arrive → le lien permet de choisir un nouveau mot de passe.
+**V6.** Supprimer le compte de test : avec ce compte, *Ma fiche → Supprimer mon compte*. (Son identifiant reste dans *Authentication → Users* : vous pouvez l'y supprimer s'il ne sert à aucun autre site.)
+
+---
+
+## Au quotidien
+
+- **L'agenda** : modifier `js/events.js` sur GitHub. La base reçoit la nouvelle version automatiquement dès qu'une personne du bureau ouvre *Mon espace*.
+- **Les actualités** : `js/news.js`.
+- **Le bureau** fait tout depuis *Mon espace* : adhésions, partenaires et leurs événements, participations et avis, accueil et pointage (scan des billets), documents, secteurs, offres, billetterie adhérente.
+- **Après une mise à jour du site** contenant un nouveau `supabase.sql` : le recoller dans *SQL Editor → Run* (rien n'est effacé).
+- **Pause du projet** : un projet Supabase gratuit se met en pause après 7 jours sans aucune visite ; avec deux sites visités, cela n'arrive pas. S'il est en pause : supabase.com → le projet → *Restore*.
+- **Sauvegarde** : Supabase → *Database → Backups* (une copie quotidienne est gardée quelques jours sur l'offre gratuite).
+
+## En cas de problème
+
+| Ce qu'on voit | La cause probable | La solution |
+|---|---|---|
+| « The schema must be one of… » ou rien ne se charge dans *Mon espace* | l'espace n'est pas exposé | étape **S3** |
+| « Could not find the function womenbusiness… » | `supabase.sql` pas (ou mal) lancé | étape **S2**, puis attendre 1 minute |
+| L'e-mail de confirmation n'arrive pas | expéditeur Supabase limité, ou e-mails mal configurés | étape **S6** ; regarder aussi les courriers indésirables |
+| Le lien de l'e-mail mène à la page du restaurant | adresse non autorisée | étape **S5** |
+| « Les inscriptions sont fermées » | inscriptions désactivées | étape **S4** |
+| Le bureau ne voit pas les onglets du bureau | rôle pas encore donné | étape **S8** |
+| Les paiements HelloAsso n'apparaissent pas | fonction, clé ou adresse de notification | étapes **F3** à **F5** (Supabase → *Edge Functions → womenbusiness-helloasso → Logs*) |
+| La caméra ne s'ouvre pas pour le pointage | site pas encore en HTTPS | étape **D4** ; en attendant, saisir le code du billet à la main |
+
+## Essayer sans rien installer
+
+En dehors de `women-business971.fr` (fichier ouvert sur l'ordinateur, page d'aperçu), le site fonctionne en **mode démonstration** : comptes d'exemple, données gardées dans le navigateur, rien n'est envoyé dans la base.
+
+---
+
+## Annexe A — E-mail « Confirm signup »
+
+```html
+<h2>Bienvenue chez Women Business</h2>
+<p>Bonjour,</p>
+<p>Pour activer votre espace Women Business, confirmez votre adresse e-mail :</p>
+<p><a href="{{ .ConfirmationURL }}">Confirmer mon adresse</a></p>
+<p>Si vous n'avez pas créé de compte sur women-business971.fr, ignorez simplement ce message.</p>
+<p>L'équipe Women Business</p>
+```
+
+## Annexe B — E-mail « Reset password » (commun aux sites du projet)
+
+```html
+<h2>Nouveau mot de passe</h2>
+<p>Bonjour,</p>
+<p>Vous avez demandé à changer votre mot de passe. Cliquez sur ce lien pour en choisir un nouveau :</p>
+<p><a href="{{ .ConfirmationURL }}">Choisir un nouveau mot de passe</a></p>
+<p>Si vous n'êtes pas à l'origine de cette demande, ignorez ce message : votre mot de passe actuel reste valable.</p>
+```
+
+## Annexe C — E-mail « Change email address »
+
+```html
+<h2>Confirmez votre nouvelle adresse</h2>
+<p>Bonjour,</p>
+<p>Pour utiliser désormais l'adresse {{ .NewEmail }}, cliquez sur ce lien :</p>
+<p><a href="{{ .ConfirmationURL }}">Confirmer ma nouvelle adresse</a></p>
+<p>Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.</p>
+```

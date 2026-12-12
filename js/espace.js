@@ -30,6 +30,7 @@
     return ok;
   };
   var dateFr = function (iso) { return iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : ""; };
+  var idCompte = function (v) { return /^\d+$/.test(String(v)) ? Number(v) : String(v); };
   var aujourdhuiGp = function () { return new Date(Date.now() - 4 * 36e5).toISOString().slice(0, 10); }; // date du jour en Guadeloupe
   var vide = function (txt) { return '<p class="empty-box">' + txt + "</p>"; };
 
@@ -263,7 +264,7 @@
           '<fieldset class="secteurs-choix"><legend>Ce que je montre dans l\'annuaire</legend><div class="checks">' +
             CHAMPS_VISIBLES.map(function (c) { return '<label class="check-pill"><input type="checkbox" name="voir_' + c[0] + '"' + (a[c[0]] ? " checked" : "") + "><span>" + c[1] + "</span></label>"; }).join("") + "</div></fieldset>" +
           '<label class="check"><input type="checkbox" name="annuaire"' + (user.annuaire ? " checked" : "") + "> J'accepte de figurer dans l'annuaire des membres, visible par les autres adhérentes, avec uniquement les informations cochées ci-dessus. Je peux retirer ma fiche à tout moment en décochant cette case.</label></fieldset>" : "") +
-        (API.mode === "serveur" ? '<label>Nouveau mot de passe (laisser vide pour le garder)<input type="password" name="mdp" minlength="8" autocomplete="new-password"></label>' : "") +
+        (API.mode === "supabase" ? '<label>Nouveau mot de passe (laisser vide pour le garder)<input type="password" name="mdp" minlength="8" autocomplete="new-password"></label>' : "") +
         '<button class="btn" type="submit">Enregistrer</button><p class="form-status" role="status"></p></form>' +
         '<div class="danger-zone"><p>Supprimer mon compte efface définitivement mes informations' + (user.role === "partenaire" ? ", ma fiche, mes offres et mes événements" : "") + '.</p><button class="link-danger" data-delete>Supprimer mon compte</button></div>';
     };
@@ -519,7 +520,7 @@
         membres.map(function (u) {
           return "<tr><td><b>" + esc(u.prenom + " " + u.nom) + "</b>" + (u.entreprise ? "<br><small>" + esc(u.entreprise) + "</small>" : "") + "</td>" +
             '<td><a href="mailto:' + esc(u.email) + '">' + esc(u.email) + "</a>" + (u.telephone ? "<br><small>" + esc(u.telephone) + "</small>" : "") +
-              (u.emailConfirme ? "" : '<br><small class="non-confirme">Adresse non confirmée</small> <button class="linkish small" data-confirmer-email="' + u.id + '">Confirmer</button>') + "</td><td>" + esc(u.formule || "—") + "</td>" +
+              (u.emailConfirme ? "" : '<br><small class="non-confirme">Adresse non confirmée</small>' + (API.mode === "supabase" ? '<small> : elle doit cliquer sur le lien reçu par e-mail</small>' : ' <button class="linkish small" data-confirmer-email="' + u.id + '">Confirmer</button>')) + "</td><td>" + esc(u.formule || "—") + "</td>" +
             "<td>" + (u.annuaire ? "Oui" : '<small>Non</small>') + "</td>" +
             '<td><select data-adhesion="' + u.id + '" aria-label="Adhésion de ' + esc(u.prenom) + '">' +
               [["non", "Non adhérente"], ["demande", "Demande en cours"], ["active", "Active"]].map(function (o) { return '<option value="' + o[0] + '"' + (u.adhesion === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") +
@@ -599,9 +600,9 @@
 
   document.addEventListener("change", function (e) {
     var s = e.target.closest("[data-adhesion]");
-    if (s) API.adminUtilisateur(Number(s.dataset.adhesion), { adhesion: s.value }).then(function () { VUES.membres(); toast(s.value === "active" ? "Adhésion activée pour un an." : "Adhésion mise à jour."); }, erreur());
+    if (s) API.adminUtilisateur(idCompte(s.dataset.adhesion), { adhesion: s.value }).then(function () { VUES.membres(); toast(s.value === "active" ? "Adhésion activée pour un an." : "Adhésion mise à jour."); }, erreur());
     var fin = e.target.closest("[data-fin]");
-    if (fin && fin.value) API.adminUtilisateur(Number(fin.dataset.fin), { adhesion: "active", adhesionFin: fin.value }).then(function () { VUES.membres(); toast("Date de fin enregistrée."); }, erreur());
+    if (fin && fin.value) API.adminUtilisateur(idCompte(fin.dataset.fin), { adhesion: "active", adhesionFin: fin.value }).then(function () { VUES.membres(); toast("Date de fin enregistrée."); }, erreur());
     var pres = e.target.closest("[data-presence]");
     if (pres) API.adminPresence(Number(pres.dataset.presence), pres.value).then(function () { toast("Présence enregistrée."); }, erreur());
     var ty = e.target.closest("[data-achat-type]");
@@ -672,7 +673,7 @@
     if ((t = e.target.closest("[data-evp-suppr]")) && confirm("Supprimer cet événement ?")) API.supprimerEvenement(Number(t.dataset.evpSuppr)).then(function () { VUES.evenements(); toast("Événement supprimé."); }, erreur());
     if ((t = e.target.closest("[data-evp-statut]"))) (function (statut) { API.adminEvenementPartenaire(Number(t.dataset.id), statut).then(function () { VUES.partenaires(); toast(statut === "publie" ? "Événement publié dans l'agenda." : "Événement refusé."); }, erreur()); })(t.dataset.evpStatut);
     if ((t = e.target.closest("[data-secteur-suppr]")) && confirm("Supprimer ce secteur ? Il sera retiré des fiches qui l'avaient choisi.")) API.supprimerSecteur(Number(t.dataset.secteurSuppr)).then(function () { VUES.secteurs(); toast("Secteur supprimé."); }, erreur());
-    if ((t = e.target.closest("[data-confirmer-email]")) && confirm("Confirmer cette adresse e-mail ? Faites-le seulement si vous êtes sûre qu'elle appartient bien à cette personne : ses achats y seront rattachés.")) API.adminUtilisateur(Number(t.dataset.confirmerEmail), { emailConfirme: true }).then(function () { VUES.membres(); toast("Adresse confirmée."); }, erreur());
+    if ((t = e.target.closest("[data-confirmer-email]")) && confirm("Confirmer cette adresse e-mail ? Faites-le seulement si vous êtes sûre qu'elle appartient bien à cette personne : ses achats y seront rattachés.")) API.adminUtilisateur(idCompte(t.dataset.confirmerEmail), { emailConfirme: true }).then(function () { VUES.membres(); toast("Adresse confirmée."); }, erreur());
     if ((t = e.target.closest("[data-renvoyer]"))) API.renvoyerConfirmation().then(function (r) { toast(r.dejaConfirme ? "Votre adresse est déjà confirmée." : r.envoye ? "E-mail envoyé : cliquez sur le lien qu'il contient." : "L'envoi d'e-mails n'est pas encore configuré : le bureau peut confirmer votre adresse."); }, erreur());
     if ((t = e.target.closest("[data-partenaire]"))) API.adminPartenaire(Number(t.dataset.partenaire), t.dataset.statut).then(function () { VUES.partenaires(); toast(t.dataset.statut === "publie" ? "Partenaire publié." : "Partenaire masqué."); }, erreur());
   });
@@ -689,6 +690,10 @@
     }
     var voulu = location.hash.slice(1);
     afficher(onglets.some(function (o) { return o[0] === voulu; }) ? voulu : onglets[0][0]);
+    /* bureau : la base reçoit la dernière version de l'agenda (js/events.js) */
+    if (user.role === "admin" && API.syncEvenements) API.syncEvenements((window.WB_EVENTS || []).map(function (e) {
+      return { id: e.id, titre: e.titre, debut: e.debut, fin: e.fin, billetterie: e.billetterie || "", tarifAdherente: e.tarifs && !e.tarifs.gratuit && !e.tarifs.surInvitation ? e.tarifs.adherente : "", gratuit: !!(e.tarifs && (e.tarifs.gratuit || e.tarifs.surInvitation)) };
+    })).catch(function (e) { console.warn("Agenda non synchronisé :", e.message); });
     /* retour du lien de confirmation reçu par e-mail */
     var conf = new URLSearchParams(location.search).get("confirmation");
     if (conf) { toast(conf === "ok" ? "Adresse e-mail confirmée, merci !" : "Ce lien de confirmation n'est plus valable."); try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {} }

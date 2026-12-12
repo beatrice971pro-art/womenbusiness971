@@ -1,2 +1,6 @@
-server/data/
+.DS_Store
+Thumbs.db
+.env
+supabase/.temp/
+supabase/.branches/
 node_modules/

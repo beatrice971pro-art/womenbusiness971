@@ -1,0 +1,923 @@
+-- =====================================================================
+-- WOMEN BUSINESS — espace « womenbusiness » du projet Supabase « sites-clients »
+-- À coller en entier dans Supabase : SQL Editor → New query → Run.
+-- On peut le relancer après chaque mise à jour du site : rien n'est effacé.
+--
+-- Sécurité : les tables ne sont lisibles par personne directement (RLS activé,
+-- aucune règle d'accès). Le site passe uniquement par les fonctions ci-dessous,
+-- qui vérifient à chaque appel qui est connecté et ce qu'il a le droit de faire.
+-- Les identifiants (e-mail + mot de passe) sont communs aux sites du projet ;
+-- l'accès à Women Business est donné par la table womenbusiness.membres.
+-- =====================================================================
+
+create schema if not exists womenbusiness;
+grant usage on schema womenbusiness to anon, authenticated, service_role;
+
+-- ---------- Tables ----------
+create table if not exists womenbusiness.membres (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  email text not null default '',
+  role text not null default 'adherente' check (role in ('adherente','partenaire','admin')),
+  prenom text not null default '', nom text not null default '',
+  telephone text not null default '', entreprise text not null default '',
+  adhesion text not null default 'non' check (adhesion in ('non','demande','active')),
+  formule text not null default '', adhesion_debut date, adhesion_fin date,
+  annuaire boolean not null default false, annuaire_le timestamptz,
+  pseudo text not null default '', activite text not null default '', presentation text not null default '',
+  ville text not null default '', site text not null default '', instagram text not null default '',
+  secteurs int[] not null default '{}', affichage jsonb not null default '{}',
+  carte_jeton text not null default replace(gen_random_uuid()::text, '-', ''),
+  cree_le timestamptz not null default now()
+);
+create unique index if not exists membres_carte on womenbusiness.membres (carte_jeton);
+create unique index if not exists membres_pseudo on womenbusiness.membres (lower(pseudo)) where pseudo <> '';
+create index if not exists membres_email on womenbusiness.membres (lower(email));
+
+create table if not exists womenbusiness.partenaires (
+  id bigserial primary key,
+  user_id uuid unique references womenbusiness.membres(user_id) on delete cascade,
+  nom text not null default '', categorie text not null default '', description text not null default '',
+  logo text not null default '', site text not null default '', instagram text not null default '',
+  telephone text not null default '', adresse text not null default '',
+  statut text not null default 'en_attente' check (statut in ('en_attente','publie','masque'))
+);
+create table if not exists womenbusiness.offres (
+  id bigserial primary key,
+  partenaire_id bigint references womenbusiness.partenaires(id) on delete cascade, -- vide = offre de l'association
+  titre text not null, avantage text not null default '', description text not null default '',
+  code text not null default '', lien text not null default '', fin text not null default '',
+  active boolean not null default true, cree_le timestamptz not null default now()
+);
+create table if not exists womenbusiness.billetterie (
+  evenement text primary key, lien text not null default '', code text not null default ''
+);
+create table if not exists womenbusiness.documents (
+  id bigserial primary key,
+  destinataires text not null check (destinataires in ('adherentes','partenaires','partenaire')),
+  partenaire_id bigint references womenbusiness.partenaires(id) on delete cascade,
+  categorie text not null default 'autre', titre text not null, description text not null default '',
+  lien text not null, evenement text not null default '', cree_le timestamptz not null default now()
+);
+create table if not exists womenbusiness.secteurs (
+  id bigserial primary key, nom text not null
+);
+create unique index if not exists secteurs_nom on womenbusiness.secteurs (lower(nom));
+-- Les événements de l'association (copie de js/events.js, mise à jour quand le bureau ouvre Mon espace)
+create table if not exists womenbusiness.evenements (
+  id text primary key, titre text not null default '', debut text not null, fin text not null default '',
+  billetterie text not null default '', tarif_adherente numeric, gratuit boolean not null default false
+);
+create table if not exists womenbusiness.achats (
+  id bigserial primary key,
+  utilisateur uuid references womenbusiness.membres(user_id) on delete set null,
+  email text not null, evenement text not null default '',
+  type text not null default 'billet' check (type in ('billet','adhesion','autre')),
+  libelle text not null default '', montant numeric not null default 0,
+  date text not null default to_char((now() at time zone 'America/Guadeloupe')::date, 'YYYY-MM-DD'),
+  source text not null default 'manuel', reference text unique,
+  presence text not null default 'inscrite' check (presence in ('inscrite','presente','absente')),
+  jeton text not null default replace(gen_random_uuid()::text, '-', ''),
+  tarif text not null default ''
+);
+create unique index if not exists achats_jeton on womenbusiness.achats (jeton);
+create index if not exists achats_email on womenbusiness.achats (lower(email));
+create table if not exists womenbusiness.dons (
+  id bigserial primary key,
+  utilisateur uuid references womenbusiness.membres(user_id) on delete set null,
+  email text not null, montant numeric not null default 0,
+  date text not null default to_char((now() at time zone 'America/Guadeloupe')::date, 'YYYY-MM-DD'),
+  source text not null default 'manuel', reference text unique
+);
+create table if not exists womenbusiness.avis (
+  id bigserial primary key,
+  utilisateur uuid not null references womenbusiness.membres(user_id) on delete cascade,
+  evenement text not null, note int not null check (note between 1 and 5),
+  commentaire text not null default '', statut text not null default 'publie' check (statut in ('publie','masque')),
+  cree_le timestamptz not null default now(),
+  unique (utilisateur, evenement)
+);
+create table if not exists womenbusiness.evenements_partenaires (
+  id bigserial primary key,
+  partenaire_id bigint not null references womenbusiness.partenaires(id) on delete cascade,
+  titre text not null, description text not null default '', debut text not null, fin text not null default '',
+  lieu text not null default '', tarif text not null default '', lien text not null default '',
+  statut text not null default 'en_attente' check (statut in ('en_attente','publie','refuse')),
+  cree_le timestamptz not null default now()
+);
+
+-- Personne ne lit ni n'écrit les tables directement : tout passe par les fonctions.
+do $$ declare t text; begin
+  foreach t in array array['membres','partenaires','offres','billetterie','documents','secteurs','evenements','achats','dons','avis','evenements_partenaires'] loop
+    execute format('alter table womenbusiness.%I enable row level security', t);
+    execute format('revoke all on womenbusiness.%I from anon, authenticated', t);
+  end loop;
+end $$;
+
+-- Secteurs d'activité proposés au départ (le bureau les modifie ensuite dans Mon espace)
+insert into womenbusiness.secteurs (nom)
+select n from unnest(array['Art et artisanat','Beauté et bien-être','Commerce','Communication et digital','Conseil et services aux entreprises',
+  'Éducation et formation','Événementiel et tourisme','Finance et assurance','Immobilier','Mode et couture','Restauration et alimentation','Santé','Autre']) n
+where not exists (select 1 from womenbusiness.secteurs);
+
+-- ---------- Outils internes ----------
+create or replace function womenbusiness._aujourdhui() returns date language sql stable as
+$$ select (now() at time zone 'America/Guadeloupe')::date $$;
+create or replace function womenbusiness._maintenant() returns text language sql stable as
+$$ select to_char(now() at time zone 'America/Guadeloupe', 'YYYY-MM-DD"T"HH24:MI') $$;
+create or replace function womenbusiness._jour(d date) returns text language sql immutable as $$ select to_char(d, 'YYYY-MM-DD') $$;
+create or replace function womenbusiness._erreur(msg text) returns void language plpgsql as $$ begin raise exception '%', msg using errcode = 'P0001'; end $$;
+create or replace function womenbusiness._txt(v jsonb, k text, mx int default 300) returns text language sql immutable as
+$$ select left(btrim(coalesce(v ->> k, '')), mx) $$;
+create or replace function womenbusiness._lien(s text) returns text language plpgsql as $$
+begin
+  s := left(btrim(coalesce(s, '')), 500);
+  if s <> '' and s !~* '^https?://' then perform womenbusiness._erreur('Les liens doivent commencer par https://'); end if;
+  return s;
+end $$;
+create or replace function womenbusiness._date_ok(s text) returns boolean language sql immutable as
+$$ select coalesce(s, '') ~ '^\d{4}-\d{2}-\d{2}$' $$;
+create or replace function womenbusiness._email_ok(s text) returns boolean language sql immutable as
+$$ select coalesce(s, '') ~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' $$;
+
+create or replace function womenbusiness._actif(m womenbusiness.membres) returns boolean language sql stable as
+$$ select m.user_id is not null and (m.role = 'admin' or (m.adhesion = 'active' and m.adhesion_fin is not null and m.adhesion_fin >= womenbusiness._aujourdhui())) $$;
+
+create or replace function womenbusiness._moi() returns womenbusiness.membres language sql stable security definer set search_path = womenbusiness, public as
+$$ select * from womenbusiness.membres where user_id = auth.uid() $$;
+
+create or replace function womenbusiness._exiger(roles text[] default null) returns womenbusiness.membres
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres;
+begin
+  select * into m from womenbusiness.membres where user_id = auth.uid();
+  if m.user_id is null then perform womenbusiness._erreur('Connectez-vous pour continuer.'); end if;
+  if roles is not null and not (m.role = any(roles)) then perform womenbusiness._erreur('Accès réservé.'); end if;
+  return m;
+end $$;
+
+create or replace function womenbusiness._affichage(m womenbusiness.membres) returns jsonb language sql immutable as
+$$ select '{"nom":"complet","email":true,"telephone":false,"entreprise":true,"secteurs":true,"ville":true,"presentation":true,"site":true,"instagram":true}'::jsonb || coalesce(m.affichage, '{}'::jsonb) $$;
+create or replace function womenbusiness._nom_affiche(m womenbusiness.membres) returns text language sql immutable as $$
+  select case when womenbusiness._affichage(m) ->> 'nom' = 'pseudo' and m.pseudo <> '' then m.pseudo
+              when womenbusiness._affichage(m) ->> 'nom' = 'prenom' then m.prenom
+              else btrim(m.prenom || ' ' || m.nom) end $$;
+create or replace function womenbusiness._nom_court(prenom text, nom text) returns text language sql immutable as
+$$ select coalesce(prenom, '') || case when coalesce(nom, '') <> '' then ' ' || upper(left(nom, 1)) || '.' else '' end $$;
+
+create or replace function womenbusiness._ev(eid text) returns womenbusiness.evenements language sql stable as
+$$ select * from womenbusiness.evenements where id = eid $$;
+create or replace function womenbusiness._passe(e womenbusiness.evenements) returns boolean language sql stable as
+$$ select e.id is not null and coalesce(nullif(e.fin, ''), e.debut) < womenbusiness._maintenant() $$;
+
+create or replace function womenbusiness._profil(m womenbusiness.membres) returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+declare p jsonb; conf boolean;
+begin
+  if m.user_id is null then return null; end if;
+  select email_confirmed_at is not null into conf from auth.users where id = m.user_id;
+  p := jsonb_build_object('id', m.user_id, 'email', m.email, 'role', m.role, 'prenom', m.prenom, 'nom', m.nom,
+    'telephone', m.telephone, 'entreprise', m.entreprise, 'adhesion', m.adhesion, 'formule', m.formule,
+    'adhesionDebut', womenbusiness._jour(m.adhesion_debut), 'adhesionFin', womenbusiness._jour(m.adhesion_fin),
+    'adhesionActive', womenbusiness._actif(m), 'annuaire', m.annuaire, 'activite', m.activite, 'presentation', m.presentation,
+    'ville', m.ville, 'site', m.site, 'instagram', m.instagram, 'pseudo', m.pseudo, 'secteurs', to_jsonb(m.secteurs),
+    'affichage', womenbusiness._affichage(m), 'emailConfirme', coalesce(conf, false),
+    'carteJeton', case when m.role = 'adherente' then m.carte_jeton end);
+  if m.role = 'partenaire' then
+    p := p || jsonb_build_object('partenaire', (select to_jsonb(x) - 'user_id' || jsonb_build_object('utilisateur_id', x.user_id) from womenbusiness.partenaires x where x.user_id = m.user_id));
+  end if;
+  return p;
+end $$;
+
+-- Chaque cotisation vaut un an à partir du paiement ; payée avant la fin de la période en cours, elle la prolonge d'un an.
+create or replace function womenbusiness._appliquer_cotisations(uid uuid) returns void
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare a record; d date; deb date; fin date; m womenbusiness.membres;
+begin
+  for a in select date from womenbusiness.achats where utilisateur = uid and type = 'adhesion' order by date loop
+    d := left(a.date, 10)::date;
+    if fin is not null and d <= fin then fin := (fin + interval '1 year')::date; else deb := d; fin := (d + interval '1 year')::date; end if;
+  end loop;
+  select * into m from womenbusiness.membres where user_id = uid;
+  if fin is null or m.user_id is null or m.role <> 'adherente' or fin < womenbusiness._aujourdhui() then return; end if;
+  if m.adhesion = 'active' and m.adhesion_fin is not null and m.adhesion_fin >= fin then return; end if;
+  update womenbusiness.membres set adhesion = 'active', adhesion_debut = deb, adhesion_fin = fin where user_id = uid;
+end $$;
+
+-- Achats et dons faits avec la même adresse (confirmée par Supabase à l'inscription) : rattachés au compte
+create or replace function womenbusiness._rattacher(uid uuid) returns void
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare em text;
+begin
+  select lower(email) into em from auth.users where id = uid and email_confirmed_at is not null;
+  if em is null then return; end if;
+  update womenbusiness.achats set utilisateur = uid where utilisateur is null and lower(email) = em;
+  update womenbusiness.dons set utilisateur = uid where utilisateur is null and lower(email) = em;
+  perform womenbusiness._appliquer_cotisations(uid);
+end $$;
+
+create or replace function womenbusiness._offres_de(pid bigint, toutes boolean default false) returns jsonb language sql stable as $$
+  select coalesce(jsonb_agg(to_jsonb(o) order by o.cree_le desc), '[]'::jsonb) from womenbusiness.offres o
+  where (o.partenaire_id is not distinct from pid)
+    and (toutes or (o.active and (o.fin = '' or o.fin >= womenbusiness._jour(womenbusiness._aujourdhui())))) $$;
+
+-- =====================================================================
+-- Fonctions appelées par le site (une par action)
+-- =====================================================================
+create or replace function womenbusiness.sante() returns jsonb language sql stable as $$ select '{"ok":true,"mode":"supabase"}'::jsonb $$;
+
+-- Mon compte : crée la fiche à la première connexion (avec les informations saisies à l'inscription)
+create or replace function womenbusiness.moi() returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; u record; typ text;
+begin
+  if auth.uid() is null then return jsonb_build_object('utilisateur', null); end if;
+  select id, lower(email) as email, coalesce(raw_user_meta_data, '{}'::jsonb) as meta, email_confirmed_at into u from auth.users where id = auth.uid();
+  select * into m from womenbusiness.membres where user_id = auth.uid();
+  if m.user_id is null then
+    typ := case when u.meta ->> 'type' = 'partenaire' then 'partenaire' else 'adherente' end; -- jamais « admin » par l'inscription
+    insert into womenbusiness.membres (user_id, email, role, prenom, nom, telephone, entreprise)
+    values (auth.uid(), coalesce(u.email, ''), typ, left(coalesce(u.meta ->> 'prenom', ''), 80), left(coalesce(u.meta ->> 'nom', ''), 80),
+            left(coalesce(u.meta ->> 'telephone', ''), 30), left(coalesce(u.meta ->> 'entreprise', ''), 120))
+    returning * into m;
+    if typ = 'partenaire' then
+      insert into womenbusiness.partenaires (user_id, nom, telephone) values (auth.uid(), m.entreprise, m.telephone) on conflict (user_id) do nothing;
+    end if;
+  elsif m.email <> coalesce(u.email, '') then
+    update womenbusiness.membres set email = coalesce(u.email, '') where user_id = auth.uid() returning * into m;
+  end if;
+  perform womenbusiness._rattacher(auth.uid());
+  select * into m from womenbusiness.membres where user_id = auth.uid();
+  return jsonb_build_object('utilisateur', womenbusiness._profil(m));
+end $$;
+
+create or replace function womenbusiness.maj_profil(d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; aff jsonb := '{}'; k text; sect int[]; ps text; a jsonb;
+begin
+  m := womenbusiness._exiger();
+  if m.role = 'adherente' and d ? 'annuaire' then
+    a := coalesce(d -> 'affichage', '{}');
+    aff := jsonb_build_object('nom', case when a ->> 'nom' in ('complet','prenom','pseudo') then a ->> 'nom' else 'complet' end);
+    foreach k in array array['email','telephone','entreprise','secteurs','ville','presentation','site','instagram'] loop
+      aff := aff || jsonb_build_object(k, coalesce((a ->> k)::boolean, false));
+    end loop;
+    ps := womenbusiness._txt(d, 'pseudo', 40);
+    if aff ->> 'nom' = 'pseudo' and ps = '' then perform womenbusiness._erreur('Choisissez un pseudo pour l''afficher dans l''annuaire.'); end if;
+    if ps <> '' and exists (select 1 from womenbusiness.membres where lower(pseudo) = lower(ps) and user_id <> m.user_id) then perform womenbusiness._erreur('Ce pseudo est déjà pris.'); end if;
+    select coalesce(array_agg(s.id::int), '{}') into sect from (
+      select distinct x::int as id from jsonb_array_elements_text(coalesce(d -> 'secteurs', '[]')) x where x ~ '^\d+$') s
+      where exists (select 1 from womenbusiness.secteurs where id = s.id);
+    if array_length(sect, 1) > 5 then sect := sect[1:5]; end if;
+    update womenbusiness.membres set pseudo = ps, affichage = aff, secteurs = sect,
+      activite = womenbusiness._txt(d, 'activite', 80), presentation = womenbusiness._txt(d, 'presentation', 600), ville = womenbusiness._txt(d, 'ville', 80),
+      site = womenbusiness._lien(d ->> 'site'), instagram = womenbusiness._lien(d ->> 'instagram'),
+      annuaire_le = case when (d ->> 'annuaire')::boolean and not annuaire then now() when not (d ->> 'annuaire')::boolean then null else annuaire_le end,
+      annuaire = coalesce((d ->> 'annuaire')::boolean, false)
+    where user_id = m.user_id;
+  end if;
+  update womenbusiness.membres set prenom = womenbusiness._txt(d, 'prenom', 80), nom = womenbusiness._txt(d, 'nom', 80),
+    telephone = womenbusiness._txt(d, 'telephone', 30), entreprise = womenbusiness._txt(d, 'entreprise', 120)
+  where user_id = m.user_id returning * into m;
+  return jsonb_build_object('utilisateur', womenbusiness._profil(m));
+end $$;
+
+create or replace function womenbusiness.demander_adhesion(formule text) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres;
+begin
+  m := womenbusiness._exiger(array['adherente']);
+  if not womenbusiness._actif(m) then
+    update womenbusiness.membres set adhesion = 'demande', formule = left(coalesce(demander_adhesion.formule, ''), 80) where user_id = m.user_id returning * into m;
+  end if;
+  return jsonb_build_object('utilisateur', womenbusiness._profil(m));
+end $$;
+
+-- Supprimer son compte Women Business (l'identifiant de connexion reste : il peut servir à un autre site du projet)
+create or replace function womenbusiness.supprimer_compte() returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres;
+begin
+  m := womenbusiness._exiger();
+  if m.role = 'admin' and (select count(*) from womenbusiness.membres where role = 'admin') < 2 then
+    perform womenbusiness._erreur('Vous êtes la seule administratrice : nommez-en une autre avant de supprimer votre compte.');
+  end if;
+  delete from womenbusiness.membres where user_id = m.user_id;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- ---------- Partenaires, offres, billetterie ----------
+create or replace function womenbusiness.partenaires_publics() returns jsonb language sql stable security definer set search_path = womenbusiness, public as $$
+  select jsonb_build_object('partenaires', coalesce(jsonb_agg(jsonb_build_object('id', id, 'nom', nom, 'categorie', categorie, 'logo', logo, 'site', site) order by nom), '[]'))
+  from womenbusiness.partenaires where statut = 'publie' $$;
+
+create or replace function womenbusiness.espace() returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres;
+begin
+  m := womenbusiness._exiger();
+  if not (womenbusiness._actif(m) or (m.role = 'partenaire' and exists (select 1 from womenbusiness.partenaires where user_id = m.user_id and statut = 'publie'))) then
+    return '{"acces":false}'::jsonb;
+  end if;
+  return jsonb_build_object('acces', true,
+    'partenaires', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'nom', p.nom, 'categorie', p.categorie, 'description', p.description, 'logo', p.logo,
+        'site', p.site, 'instagram', p.instagram, 'telephone', p.telephone, 'adresse', p.adresse, 'offres', womenbusiness._offres_de(p.id)) order by p.nom), '[]')
+      from womenbusiness.partenaires p where p.statut = 'publie'),
+    'association', womenbusiness._offres_de(null));
+end $$;
+
+create or replace function womenbusiness.billetterie() returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+begin
+  if not coalesce(womenbusiness._actif(womenbusiness._moi()), false) then return '{"acces":false,"liens":{}}'::jsonb; end if;
+  return jsonb_build_object('acces', true, 'liens', (select coalesce(jsonb_object_agg(evenement, jsonb_build_object('lien', lien, 'code', code)), '{}') from womenbusiness.billetterie where lien <> ''));
+end $$;
+
+create or replace function womenbusiness.maj_fiche(d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; lg text := coalesce(d ->> 'logo', '');
+begin
+  m := womenbusiness._exiger(array['partenaire']);
+  if womenbusiness._txt(d, 'nom', 120) = '' then perform womenbusiness._erreur('Indiquez le nom de votre entreprise.'); end if;
+  if lg <> '' and not (lg ~* '^https://' or (lg ~* '^data:image/(png|jpeg|webp);base64,[a-z0-9+/=]+$' and length(lg) < 400000)) then
+    perform womenbusiness._erreur('Logo : image PNG, JPEG ou WebP de moins de 300 Ko.');
+  end if;
+  update womenbusiness.partenaires set nom = womenbusiness._txt(d, 'nom', 120), categorie = womenbusiness._txt(d, 'categorie', 60),
+    description = womenbusiness._txt(d, 'description', 1500), logo = lg, site = womenbusiness._lien(d ->> 'site'), instagram = womenbusiness._lien(d ->> 'instagram'),
+    telephone = womenbusiness._txt(d, 'telephone', 30), adresse = womenbusiness._txt(d, 'adresse', 200)
+  where user_id = m.user_id;
+  return jsonb_build_object('utilisateur', womenbusiness._profil(m));
+end $$;
+
+create or replace function womenbusiness._mon_partenaire(m womenbusiness.membres) returns bigint language sql stable security definer set search_path = womenbusiness, public as
+$$ select id from womenbusiness.partenaires where user_id = m.user_id $$;
+
+create or replace function womenbusiness.mes_offres() returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres;
+begin
+  m := womenbusiness._exiger(array['partenaire','admin']);
+  if m.role = 'admin' then return jsonb_build_object('offres', womenbusiness._offres_de(null, true)); end if;
+  return jsonb_build_object('offres', coalesce(womenbusiness._offres_de(womenbusiness._mon_partenaire(m), true), '[]'));
+end $$;
+
+create or replace function womenbusiness._champs_offre(d jsonb) returns womenbusiness.offres language plpgsql as $$
+declare o womenbusiness.offres;
+begin
+  o.titre := womenbusiness._txt(d, 'titre', 120); o.avantage := womenbusiness._txt(d, 'avantage', 60);
+  o.description := womenbusiness._txt(d, 'description', 1000); o.code := womenbusiness._txt(d, 'code', 60);
+  o.lien := womenbusiness._lien(d ->> 'lien'); o.fin := womenbusiness._txt(d, 'fin', 10);
+  o.active := coalesce((d ->> 'active')::boolean, true);
+  if o.titre = '' then perform womenbusiness._erreur('Donnez un titre à l''offre.'); end if;
+  if o.fin <> '' and not womenbusiness._date_ok(o.fin) then perform womenbusiness._erreur('Date de fin invalide.'); end if;
+  return o;
+end $$;
+
+create or replace function womenbusiness.creer_offre(d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; o womenbusiness.offres; r womenbusiness.offres;
+begin
+  m := womenbusiness._exiger(array['partenaire','admin']);
+  o := womenbusiness._champs_offre(d);
+  insert into womenbusiness.offres (partenaire_id, titre, avantage, description, code, lien, fin, active)
+  values (case when m.role = 'admin' then null else womenbusiness._mon_partenaire(m) end, o.titre, o.avantage, o.description, o.code, o.lien, o.fin, o.active)
+  returning * into r;
+  return jsonb_build_object('offre', to_jsonb(r));
+end $$;
+
+create or replace function womenbusiness._offre_a_moi(m womenbusiness.membres, oid bigint) returns void
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare o womenbusiness.offres;
+begin
+  select * into o from womenbusiness.offres where id = oid;
+  if o.id is null then perform womenbusiness._erreur('Offre introuvable.'); end if;
+  if m.role <> 'admin' and o.partenaire_id is distinct from womenbusiness._mon_partenaire(m) then perform womenbusiness._erreur('Cette offre ne vous appartient pas.'); end if;
+end $$;
+
+create or replace function womenbusiness.maj_offre(oid bigint, d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; o womenbusiness.offres; r womenbusiness.offres;
+begin
+  m := womenbusiness._exiger(array['partenaire','admin']);
+  perform womenbusiness._offre_a_moi(m, oid);
+  o := womenbusiness._champs_offre(d);
+  update womenbusiness.offres set titre = o.titre, avantage = o.avantage, description = o.description, code = o.code, lien = o.lien, fin = o.fin, active = o.active
+  where id = oid returning * into r;
+  return jsonb_build_object('offre', to_jsonb(r));
+end $$;
+
+create or replace function womenbusiness.supprimer_offre(oid bigint) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres;
+begin
+  m := womenbusiness._exiger(array['partenaire','admin']);
+  perform womenbusiness._offre_a_moi(m, oid);
+  delete from womenbusiness.offres where id = oid;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- ---------- Administration (bureau) ----------
+create or replace function womenbusiness.admin_donnees() returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  return jsonb_build_object(
+    'utilisateurs', (select coalesce(jsonb_agg(jsonb_build_object('id', m.user_id, 'email', m.email, 'role', m.role, 'prenom', m.prenom, 'nom', m.nom,
+        'telephone', m.telephone, 'entreprise', m.entreprise, 'adhesion', m.adhesion, 'formule', m.formule,
+        'adhesionDebut', womenbusiness._jour(m.adhesion_debut), 'adhesionFin', womenbusiness._jour(m.adhesion_fin), 'annuaire', m.annuaire,
+        'emailConfirme', u.email_confirmed_at is not null, 'creeLe', m.cree_le) order by m.cree_le desc), '[]')
+      from womenbusiness.membres m left join auth.users u on u.id = m.user_id),
+    'evenementsPartenaires', (select coalesce(jsonb_agg(to_jsonb(e) || jsonb_build_object('partenaire', p.nom) order by e.statut = 'en_attente' desc, e.debut desc), '[]')
+      from womenbusiness.evenements_partenaires e join womenbusiness.partenaires p on p.id = e.partenaire_id),
+    'partenaires', (select coalesce(jsonb_agg(to_jsonb(p) - 'user_id' || jsonb_build_object('utilisateur_id', p.user_id, 'email', m.email, 'offres', womenbusiness._offres_de(p.id, true)) order by p.nom), '[]')
+      from womenbusiness.partenaires p left join womenbusiness.membres m on m.user_id = p.user_id),
+    'billetterie', (select coalesce(jsonb_agg(to_jsonb(b)), '[]') from womenbusiness.billetterie b));
+end $$;
+
+create or replace function womenbusiness.admin_utilisateur(uid uuid, d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare c womenbusiness.membres; ad text; deb date; fin date;
+begin
+  perform womenbusiness._exiger(array['admin']);
+  select * into c from womenbusiness.membres where user_id = uid;
+  if c.user_id is null then perform womenbusiness._erreur('Compte introuvable.'); end if;
+  ad := case when d ->> 'adhesion' in ('non','demande','active') then d ->> 'adhesion' else c.adhesion end;
+  deb := c.adhesion_debut; fin := c.adhesion_fin;
+  if d ? 'adhesionDebut' and not womenbusiness._date_ok(d ->> 'adhesionDebut') then perform womenbusiness._erreur('Date de début invalide.'); end if;
+  if d ? 'adhesionFin' and not womenbusiness._date_ok(d ->> 'adhesionFin') then perform womenbusiness._erreur('Date de fin invalide.'); end if;
+  if ad = 'active' then
+    if womenbusiness._date_ok(d ->> 'adhesionDebut') then deb := (d ->> 'adhesionDebut')::date; fin := (deb + interval '1 year')::date;
+    elsif c.adhesion <> 'active' or fin is null or fin < womenbusiness._aujourdhui() then deb := womenbusiness._aujourdhui(); fin := (deb + interval '1 year')::date; end if;
+    if womenbusiness._date_ok(d ->> 'adhesionFin') then fin := (d ->> 'adhesionFin')::date; end if;
+    if deb is not null and fin < deb then perform womenbusiness._erreur('La fin doit être après le début.'); end if;
+  end if;
+  update womenbusiness.membres set adhesion = ad, adhesion_debut = deb, adhesion_fin = fin where user_id = uid;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.admin_partenaire(pid bigint, statut text) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  if admin_partenaire.statut not in ('en_attente','publie','masque') then perform womenbusiness._erreur('Statut inconnu.'); end if;
+  update womenbusiness.partenaires p set statut = admin_partenaire.statut where p.id = pid;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.admin_billetterie(evenement text, lien text, code text) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+#variable_conflict use_column
+begin
+  perform womenbusiness._exiger(array['admin']);
+  if coalesce(admin_billetterie.evenement, '') !~ '^[a-z0-9-]+$' then perform womenbusiness._erreur('Événement inconnu.'); end if;
+  insert into womenbusiness.billetterie as b (evenement, lien, code) values (admin_billetterie.evenement, womenbusiness._lien(admin_billetterie.lien), left(btrim(coalesce(admin_billetterie.code, '')), 60))
+  on conflict (evenement) do update set lien = excluded.lien, code = excluded.code;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- Le bureau tient à jour la copie des événements (appelé automatiquement à l'ouverture de Mon espace)
+create or replace function womenbusiness.sync_evenements(liste jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare e jsonb;
+begin
+  perform womenbusiness._exiger(array['admin']);
+  for e in select * from jsonb_array_elements(coalesce(liste, '[]')) loop
+    continue when coalesce(e ->> 'id', '') !~ '^[a-z0-9-]+$' or coalesce(e ->> 'debut', '') = '';
+    insert into womenbusiness.evenements (id, titre, debut, fin, billetterie, tarif_adherente, gratuit)
+    values (e ->> 'id', left(coalesce(e ->> 'titre', ''), 200), left(e ->> 'debut', 16), left(coalesce(e ->> 'fin', ''), 16), left(coalesce(e ->> 'billetterie', ''), 500),
+      nullif(e ->> 'tarifAdherente', '')::numeric, coalesce((e ->> 'gratuit')::boolean, false))
+    on conflict (id) do update set titre = excluded.titre, debut = excluded.debut, fin = excluded.fin, billetterie = excluded.billetterie,
+      tarif_adherente = excluded.tarif_adherente, gratuit = excluded.gratuit;
+  end loop;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- ---------- Annuaire, secteurs, documents ----------
+create or replace function womenbusiness.annuaire() returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+declare me womenbusiness.membres;
+begin
+  me := womenbusiness._exiger();
+  if not womenbusiness._actif(me) then return '{"acces":false,"membres":[]}'::jsonb; end if;
+  return jsonb_build_object('acces', true, 'membres', (
+    select coalesce(jsonb_agg(f order by f ->> 'nom'), '[]') from (
+      select jsonb_strip_nulls(jsonb_build_object('id', m.user_id, 'nom', womenbusiness._nom_affiche(m), 'pseudo', womenbusiness._affichage(m) ->> 'nom' = 'pseudo',
+        'email', case when (womenbusiness._affichage(m) ->> 'email')::boolean then m.email end,
+        'telephone', case when (womenbusiness._affichage(m) ->> 'telephone')::boolean and m.telephone <> '' then m.telephone end,
+        'entreprise', case when (womenbusiness._affichage(m) ->> 'entreprise')::boolean then m.entreprise end,
+        'activite', case when (womenbusiness._affichage(m) ->> 'entreprise')::boolean then m.activite end,
+        'secteurs', case when (womenbusiness._affichage(m) ->> 'secteurs')::boolean then
+          (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'nom', s.nom)), '[]') from womenbusiness.secteurs s where s.id = any(m.secteurs)) end,
+        'ville', case when (womenbusiness._affichage(m) ->> 'ville')::boolean and m.ville <> '' then m.ville end,
+        'presentation', case when (womenbusiness._affichage(m) ->> 'presentation')::boolean and m.presentation <> '' then m.presentation end,
+        'site', case when (womenbusiness._affichage(m) ->> 'site')::boolean and m.site <> '' then m.site end,
+        'instagram', case when (womenbusiness._affichage(m) ->> 'instagram')::boolean and m.instagram <> '' then m.instagram end)) as f
+      from womenbusiness.membres m
+      where m.role = 'adherente' and m.annuaire and m.adhesion = 'active' and m.adhesion_fin >= womenbusiness._aujourdhui()) t));
+end $$;
+
+create or replace function womenbusiness.secteurs() returns jsonb language sql stable security definer set search_path = womenbusiness, public as
+$$ select jsonb_build_object('secteurs', coalesce(jsonb_agg(jsonb_build_object('id', id, 'nom', nom) order by lower(nom)), '[]')) from womenbusiness.secteurs $$;
+
+create or replace function womenbusiness.creer_secteur(nom text) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare n text := left(btrim(coalesce(creer_secteur.nom, '')), 60);
+begin
+  perform womenbusiness._exiger(array['admin']);
+  if n = '' then perform womenbusiness._erreur('Indiquez le nom du secteur.'); end if;
+  if exists (select 1 from womenbusiness.secteurs s where lower(s.nom) = lower(n)) then perform womenbusiness._erreur('Ce secteur existe déjà.'); end if;
+  insert into womenbusiness.secteurs (nom) values (n);
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.maj_secteur(sid bigint, nom text) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare n text := left(btrim(coalesce(maj_secteur.nom, '')), 60);
+begin
+  perform womenbusiness._exiger(array['admin']);
+  if n = '' then perform womenbusiness._erreur('Indiquez le nom du secteur.'); end if;
+  if exists (select 1 from womenbusiness.secteurs s where lower(s.nom) = lower(n) and s.id <> sid) then perform womenbusiness._erreur('Ce secteur existe déjà.'); end if;
+  update womenbusiness.secteurs s set nom = n where s.id = sid;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.supprimer_secteur(sid bigint) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  delete from womenbusiness.secteurs where id = sid;
+  update womenbusiness.membres set secteurs = array_remove(secteurs, sid::int) where sid::int = any(secteurs); -- retiré aussi des fiches
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.documents() returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres;
+begin
+  m := womenbusiness._exiger();
+  if m.role = 'admin' then
+    return jsonb_build_object('documents', (select coalesce(jsonb_agg(to_jsonb(d) || jsonb_build_object('partenaire_nom', p.nom) order by d.cree_le desc), '[]')
+      from womenbusiness.documents d left join womenbusiness.partenaires p on p.id = d.partenaire_id));
+  elsif m.role = 'partenaire' then
+    return jsonb_build_object('documents', (select coalesce(jsonb_agg(to_jsonb(d) order by d.cree_le desc), '[]') from womenbusiness.documents d
+      where d.destinataires = 'partenaires' or (d.destinataires = 'partenaire' and d.partenaire_id = womenbusiness._mon_partenaire(m))));
+  elsif not womenbusiness._actif(m) then
+    return '{"documents":[]}'::jsonb;
+  end if;
+  return jsonb_build_object('documents', (select coalesce(jsonb_agg(to_jsonb(d) order by d.cree_le desc), '[]') from womenbusiness.documents d where d.destinataires = 'adherentes'));
+end $$;
+
+create or replace function womenbusiness._champs_document(d jsonb) returns womenbusiness.documents language plpgsql as $$
+declare r womenbusiness.documents;
+begin
+  r.destinataires := d ->> 'destinataires';
+  if coalesce(r.destinataires, '') not in ('adherentes','partenaires','partenaire') then perform womenbusiness._erreur('Choisissez à qui s''adresse le document.'); end if;
+  if r.destinataires = 'partenaire' then
+    r.partenaire_id := nullif(d ->> 'partenaire_id', '')::bigint;
+    if r.partenaire_id is null or not exists (select 1 from womenbusiness.partenaires where id = r.partenaire_id) then perform womenbusiness._erreur('Choisissez le partenaire concerné.'); end if;
+  end if;
+  r.categorie := case when d ->> 'categorie' in ('support','replay','kit','bilan','convention','autre') then d ->> 'categorie' else 'autre' end;
+  r.titre := womenbusiness._txt(d, 'titre', 150); r.description := womenbusiness._txt(d, 'description', 600);
+  r.lien := womenbusiness._lien(d ->> 'lien'); r.evenement := womenbusiness._txt(d, 'evenement', 60);
+  if r.titre = '' then perform womenbusiness._erreur('Donnez un titre au document.'); end if;
+  if r.lien = '' then perform womenbusiness._erreur('Indiquez le lien du document (Google Drive, YouTube, Dropbox…).'); end if;
+  return r;
+end $$;
+
+create or replace function womenbusiness.creer_document(d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare r womenbusiness.documents;
+begin
+  perform womenbusiness._exiger(array['admin']);
+  r := womenbusiness._champs_document(d);
+  insert into womenbusiness.documents (destinataires, partenaire_id, categorie, titre, description, lien, evenement)
+  values (r.destinataires, r.partenaire_id, r.categorie, r.titre, r.description, r.lien, r.evenement);
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.maj_document(did bigint, d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare r womenbusiness.documents;
+begin
+  perform womenbusiness._exiger(array['admin']);
+  r := womenbusiness._champs_document(d);
+  update womenbusiness.documents set destinataires = r.destinataires, partenaire_id = r.partenaire_id, categorie = r.categorie, titre = r.titre,
+    description = r.description, lien = r.lien, evenement = r.evenement where id = did;
+  if not found then perform womenbusiness._erreur('Document introuvable.'); end if;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.supprimer_document(did bigint) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  delete from womenbusiness.documents where id = did;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- ---------- Achats, dons, participations, avis ----------
+create or replace function womenbusiness.mes_achats() returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres;
+begin
+  m := womenbusiness._exiger();
+  perform womenbusiness._rattacher(m.user_id);
+  return jsonb_build_object(
+    'achats', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'evenement', a.evenement, 'type', a.type, 'libelle', a.libelle, 'montant', a.montant,
+        'date', a.date, 'presence', a.presence, 'tarif', a.tarif, 'jeton', case when a.type = 'billet' then a.jeton end) order by a.date desc, a.id desc), '[]')
+      from womenbusiness.achats a where a.utilisateur = m.user_id),
+    'dons', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'montant', d.montant, 'date', d.date) order by d.date desc), '[]') from womenbusiness.dons d where d.utilisateur = m.user_id),
+    'avis', (select coalesce(jsonb_agg(jsonb_build_object('evenement', v.evenement, 'note', v.note, 'commentaire', v.commentaire, 'statut', v.statut)), '[]') from womenbusiness.avis v where v.utilisateur = m.user_id),
+    'emailConfirme', true);
+end $$;
+
+create or replace function womenbusiness.donner_avis(evenement text, note int, commentaire text) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+#variable_conflict use_column
+declare m womenbusiness.membres; e womenbusiness.evenements;
+begin
+  m := womenbusiness._exiger();
+  e := womenbusiness._ev(donner_avis.evenement);
+  if not (womenbusiness._passe(e) and exists (select 1 from womenbusiness.achats a where a.utilisateur = m.user_id and a.evenement = donner_avis.evenement and a.presence <> 'absente')) then
+    perform womenbusiness._erreur('Vous pourrez donner votre avis après l''événement, si vous y avez participé.');
+  end if;
+  if donner_avis.note is null or donner_avis.note not between 1 and 5 then perform womenbusiness._erreur('Choisissez une note de 1 à 5.'); end if;
+  insert into womenbusiness.avis as v (utilisateur, evenement, note, commentaire) values (m.user_id, donner_avis.evenement, donner_avis.note, left(btrim(coalesce(donner_avis.commentaire, '')), 1000))
+  on conflict (utilisateur, evenement) do update set note = excluded.note, commentaire = excluded.commentaire, cree_le = now();
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.supprimer_avis(evenement text) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres;
+begin
+  m := womenbusiness._exiger();
+  delete from womenbusiness.avis v where v.utilisateur = m.user_id and v.evenement = supprimer_avis.evenement;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- Avis publiés sur un événement : visibles de tous, signés du prénom (ou du pseudo choisi)
+create or replace function womenbusiness.avis_evenement(evenement text) returns jsonb
+language sql stable security definer set search_path = womenbusiness, public as $$
+  with l as (select v.note, v.commentaire, to_char(v.cree_le, 'YYYY-MM-DD') as date,
+      case when womenbusiness._affichage(m) ->> 'nom' = 'pseudo' and m.pseudo <> '' then m.pseudo else m.prenom end as auteur, v.cree_le
+    from womenbusiness.avis v join womenbusiness.membres m on m.user_id = v.utilisateur
+    where v.evenement = avis_evenement.evenement and v.statut = 'publie')
+  select jsonb_build_object('avis', coalesce((select jsonb_agg(jsonb_build_object('note', note, 'commentaire', commentaire, 'date', date, 'auteur', auteur) order by cree_le desc) from l), '[]'),
+    'moyenne', (select round(avg(note)::numeric, 1) from l)) $$;
+
+create or replace function womenbusiness.admin_participations() returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  return jsonb_build_object(
+    'achats', (select coalesce(jsonb_agg(to_jsonb(a) || jsonb_build_object('prenom', m.prenom, 'nom', m.nom,
+        'alerteTarif', a.tarif = 'adherente' and not coalesce(womenbusiness._actif(m), false)) order by a.date desc, a.id desc), '[]')
+      from (select * from womenbusiness.achats order by date desc, id desc limit 500) a left join womenbusiness.membres m on m.user_id = a.utilisateur),
+    'dons', (select coalesce(jsonb_agg(to_jsonb(d) || jsonb_build_object('prenom', m.prenom, 'nom', m.nom) order by d.date desc, d.id desc), '[]')
+      from (select * from womenbusiness.dons order by date desc, id desc limit 500) d left join womenbusiness.membres m on m.user_id = d.utilisateur),
+    'avis', (select coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'evenement', v.evenement, 'note', v.note, 'commentaire', v.commentaire, 'statut', v.statut,
+        'cree_le', v.cree_le, 'prenom', m.prenom, 'nom', m.nom, 'email', m.email) order by v.cree_le desc), '[]')
+      from womenbusiness.avis v join womenbusiness.membres m on m.user_id = v.utilisateur));
+end $$;
+
+create or replace function womenbusiness.admin_ajouter_achat(d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare em text := lower(womenbusiness._txt(d, 'email', 200)); ty text; ev womenbusiness.evenements; dt text; mt numeric; uid uuid;
+begin
+  perform womenbusiness._exiger(array['admin']);
+  if not womenbusiness._email_ok(em) then perform womenbusiness._erreur('Adresse e-mail invalide.'); end if;
+  ty := case when d ->> 'type' in ('billet','adhesion','autre','don') then d ->> 'type' else 'billet' end;
+  dt := case when womenbusiness._date_ok(d ->> 'date') then d ->> 'date' else womenbusiness._jour(womenbusiness._aujourdhui()) end;
+  mt := greatest(0, coalesce(nullif(d ->> 'montant', '')::numeric, 0));
+  select m.user_id into uid from womenbusiness.membres m join auth.users u on u.id = m.user_id where lower(m.email) = em and u.email_confirmed_at is not null;
+  if ty = 'don' then
+    if mt = 0 then perform womenbusiness._erreur('Indiquez le montant du don.'); end if;
+    insert into womenbusiness.dons (utilisateur, email, montant, date, source, reference) values (uid, em, mt, dt, 'manuel', 'man-' || replace(gen_random_uuid()::text, '-', ''));
+    return jsonb_build_object('ok', true, 'rattache', uid is not null);
+  end if;
+  if ty = 'billet' then
+    ev := womenbusiness._ev(d ->> 'evenement');
+    if ev.id is null then perform womenbusiness._erreur('Choisissez l''événement.'); end if;
+  end if;
+  insert into womenbusiness.achats (utilisateur, email, evenement, type, libelle, montant, date, source, reference, presence, tarif)
+  values (uid, em, coalesce(ev.id, ''), ty,
+    coalesce(nullif(womenbusiness._txt(d, 'libelle', 200), ''), case when ev.id is not null then ev.titre when ty = 'adhesion' then 'Cotisation' else 'Achat' end),
+    mt, dt, 'manuel', 'man-' || replace(gen_random_uuid()::text, '-', ''),
+    case when d ->> 'presence' in ('inscrite','presente','absente') then d ->> 'presence' else 'inscrite' end,
+    case when ty = 'billet' and d ->> 'tarif' in ('adherente','normal') then d ->> 'tarif' else '' end);
+  if uid is not null then perform womenbusiness._rattacher(uid); end if;
+  return jsonb_build_object('ok', true, 'rattache', uid is not null);
+end $$;
+
+create or replace function womenbusiness.admin_presence(aid bigint, presence text) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  if admin_presence.presence not in ('inscrite','presente','absente') then perform womenbusiness._erreur('Présence inconnue.'); end if;
+  update womenbusiness.achats a set presence = admin_presence.presence where a.id = aid;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.admin_supprimer_achat(aid bigint) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  delete from womenbusiness.achats where id = aid;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.admin_avis(vid bigint, statut text) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  if admin_avis.statut not in ('publie','masque') then perform womenbusiness._erreur('Statut inconnu.'); end if;
+  update womenbusiness.avis v set statut = admin_avis.statut where v.id = vid;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- ---------- Événements organisés par les partenaires (publiés après validation) ----------
+create or replace function womenbusiness._champs_evp(d jsonb) returns womenbusiness.evenements_partenaires language plpgsql as $$
+declare e womenbusiness.evenements_partenaires;
+begin
+  e.titre := womenbusiness._txt(d, 'titre', 120); e.description := womenbusiness._txt(d, 'description', 1500);
+  e.debut := womenbusiness._txt(d, 'debut', 16); e.fin := womenbusiness._txt(d, 'fin', 16);
+  e.lieu := womenbusiness._txt(d, 'lieu', 200); e.tarif := womenbusiness._txt(d, 'tarif', 120); e.lien := womenbusiness._lien(d ->> 'lien');
+  if e.titre = '' then perform womenbusiness._erreur('Donnez un titre à l''événement.'); end if;
+  if e.debut !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$' then perform womenbusiness._erreur('Indiquez la date et l''heure de début.'); end if;
+  if e.fin <> '' and (e.fin !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$' or e.fin < e.debut) then perform womenbusiness._erreur('La fin doit être après le début.'); end if;
+  return e;
+end $$;
+
+create or replace function womenbusiness.evenements_partenaires() returns jsonb language sql stable security definer set search_path = womenbusiness, public as $$
+  select jsonb_build_object('evenements', coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'titre', e.titre, 'description', e.description, 'debut', e.debut, 'fin', e.fin,
+      'lieu', e.lieu, 'tarif', e.tarif, 'lien', e.lien, 'partenaire', p.nom, 'logo', p.logo, 'site', p.site) order by e.debut), '[]'))
+  from womenbusiness.evenements_partenaires e join womenbusiness.partenaires p on p.id = e.partenaire_id
+  where e.statut = 'publie' and p.statut = 'publie'
+    and coalesce(nullif(e.fin, ''), e.debut) >= to_char((now() at time zone 'America/Guadeloupe') - interval '4 hours', 'YYYY-MM-DD"T"HH24:MI') $$;
+
+create or replace function womenbusiness.mes_evenements() returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres;
+begin
+  m := womenbusiness._exiger(array['partenaire']);
+  return jsonb_build_object('evenements', (select coalesce(jsonb_agg(to_jsonb(e) order by e.debut desc), '[]') from womenbusiness.evenements_partenaires e where e.partenaire_id = womenbusiness._mon_partenaire(m)));
+end $$;
+
+create or replace function womenbusiness.creer_evenement(d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; e womenbusiness.evenements_partenaires; pid bigint;
+begin
+  m := womenbusiness._exiger(array['partenaire']);
+  pid := womenbusiness._mon_partenaire(m);
+  if pid is null then perform womenbusiness._erreur('Fiche partenaire introuvable.'); end if;
+  e := womenbusiness._champs_evp(d);
+  insert into womenbusiness.evenements_partenaires (partenaire_id, titre, description, debut, fin, lieu, tarif, lien) values (pid, e.titre, e.description, e.debut, e.fin, e.lieu, e.tarif, e.lien);
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.maj_evenement(eid bigint, d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; e womenbusiness.evenements_partenaires;
+begin
+  m := womenbusiness._exiger(array['partenaire']);
+  e := womenbusiness._champs_evp(d);
+  -- toute modification repasse par la validation du bureau
+  update womenbusiness.evenements_partenaires set titre = e.titre, description = e.description, debut = e.debut, fin = e.fin, lieu = e.lieu, tarif = e.tarif, lien = e.lien, statut = 'en_attente'
+  where id = eid and partenaire_id = womenbusiness._mon_partenaire(m);
+  if not found then perform womenbusiness._erreur('Événement introuvable.'); end if;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.supprimer_evenement(eid bigint) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres;
+begin
+  m := womenbusiness._exiger(array['partenaire']);
+  delete from womenbusiness.evenements_partenaires where id = eid and partenaire_id = womenbusiness._mon_partenaire(m);
+  return '{"ok":true}'::jsonb;
+end $$;
+
+create or replace function womenbusiness.admin_evenement_partenaire(eid bigint, statut text) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  if admin_evenement_partenaire.statut not in ('en_attente','publie','refuse') then perform womenbusiness._erreur('Statut inconnu.'); end if;
+  update womenbusiness.evenements_partenaires e set statut = admin_evenement_partenaire.statut where e.id = eid;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- ---------- QR codes : carte d'adhérente, billets, pointage ----------
+-- Ce que voit quiconque scanne une carte ou un billet : prénom, initiale du nom, validité. Rien d'autre.
+create or replace function womenbusiness.verifier(type text, jeton text) returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; a record; e womenbusiness.evenements;
+begin
+  if coalesce(jeton, '') !~ '^[a-f0-9]{32}$' then perform womenbusiness._erreur('QR code non reconnu.'); end if;
+  if verifier.type = 'carte' then
+    select * into m from womenbusiness.membres where carte_jeton = jeton and role = 'adherente';
+    if m.user_id is null then return '{"type":"carte","trouve":false}'::jsonb; end if;
+    return jsonb_build_object('type', 'carte', 'trouve', true, 'nom', womenbusiness._nom_court(m.prenom, m.nom), 'valide', womenbusiness._actif(m), 'fin', womenbusiness._jour(m.adhesion_fin));
+  end if;
+  select x.*, mb.prenom, mb.nom into a from womenbusiness.achats x left join womenbusiness.membres mb on mb.user_id = x.utilisateur where x.jeton = verifier.jeton and x.type = 'billet';
+  if a.id is null then return '{"type":"billet","trouve":false}'::jsonb; end if;
+  e := womenbusiness._ev(a.evenement);
+  return jsonb_build_object('type', 'billet', 'trouve', true, 'nom', case when a.prenom is not null then womenbusiness._nom_court(a.prenom, a.nom) else '' end,
+    'evenement', a.evenement, 'titre', coalesce(e.titre, a.libelle), 'debut', e.debut, 'passe', coalesce(womenbusiness._passe(e), false), 'presence', a.presence);
+end $$;
+
+create or replace function womenbusiness.nouvelle_carte() returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres;
+begin
+  m := womenbusiness._exiger(array['adherente']);
+  update womenbusiness.membres set carte_jeton = replace(gen_random_uuid()::text, '-', '') where user_id = m.user_id returning * into m;
+  return jsonb_build_object('carteJeton', m.carte_jeton);
+end $$;
+
+-- Pointage à l'entrée (bureau) ; alerte si le tarif adhérente a été payé sans adhésion active
+create or replace function womenbusiness.pointage(jeton text, evenement text default null) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare a record; e womenbusiness.evenements; m womenbusiness.membres; deja boolean;
+begin
+  perform womenbusiness._exiger(array['admin']);
+  select x.* into a from womenbusiness.achats x where x.jeton = lower(coalesce(pointage.jeton, '')) and x.type = 'billet';
+  if a.id is null then perform womenbusiness._erreur('Billet introuvable.'); end if;
+  select * into m from womenbusiness.membres where user_id = a.utilisateur;
+  if coalesce(pointage.evenement, '') <> '' and a.evenement <> pointage.evenement then
+    e := womenbusiness._ev(a.evenement);
+    return jsonb_build_object('ok', false, 'mauvaisEvenement', true, 'nom', coalesce(nullif(btrim(m.prenom || ' ' || m.nom), ''), a.email), 'titre', coalesce(e.titre, a.libelle));
+  end if;
+  deja := a.presence = 'presente';
+  if not deja then update womenbusiness.achats set presence = 'presente' where id = a.id; end if;
+  return jsonb_build_object('ok', true, 'deja', deja, 'alerteTarif', a.tarif = 'adherente' and not coalesce(womenbusiness._actif(m), false), 'tarif', a.tarif,
+    'nom', coalesce(nullif(btrim(m.prenom || ' ' || m.nom), ''), a.email), 'email', a.email, 'evenement', a.evenement);
+end $$;
+
+-- ---------- Notification HelloAsso (appelée uniquement par la fonction serveur « womenbusiness-helloasso ») ----------
+create or replace function womenbusiness.helloasso(payload jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare d jsonb := payload -> 'data'; em text; slug text; ty text; ev_pub womenbusiness.evenements; lien_adh womenbusiness.billetterie;
+  evid text := ''; ev womenbusiness.evenements; uid uuid; dt text; it jsonb; mt numeric; ref text; tf text;
+begin
+  if payload ->> 'eventType' <> 'Order' or d is null then return '{"ok":true,"ignore":true}'::jsonb; end if;
+  em := lower(left(coalesce(d #>> '{payer,email}', ''), 200)); slug := left(coalesce(d ->> 'formSlug', ''), 200);
+  if not womenbusiness._email_ok(em) then return '{"ok":true,"ignore":true}'::jsonb; end if;
+  ty := case d ->> 'formType' when 'Membership' then 'adhesion' when 'Event' then 'billet' else 'autre' end;
+  if slug <> '' then
+    select * into ev_pub from womenbusiness.evenements where billetterie <> '' and position('/' || slug in billetterie) > 0 limit 1;
+    select * into lien_adh from womenbusiness.billetterie where lien <> '' and position('/' || slug in lien) > 0 limit 1;
+    evid := coalesce(ev_pub.id, lien_adh.evenement, '');
+  end if;
+  ev := womenbusiness._ev(evid);
+  select m.user_id into uid from womenbusiness.membres m join auth.users u on u.id = m.user_id where lower(m.email) = em and u.email_confirmed_at is not null;
+  dt := coalesce(nullif(left(d ->> 'date', 10), ''), womenbusiness._jour(womenbusiness._aujourdhui()));
+  for it in select * from jsonb_array_elements(case when jsonb_typeof(d -> 'items') = 'array' and jsonb_array_length(d -> 'items') > 0 then d -> 'items'
+      else jsonb_build_array(jsonb_build_object('id', d ->> 'id', 'name', coalesce(d ->> 'formName', slug), 'amount', d #>> '{amount,total}', 'type', case when d ->> 'formType' = 'Donation' then 'Donation' else '' end)) end) loop
+    mt := round(coalesce(nullif(it ->> 'amount', '')::numeric, 0) / 100, 2);
+    ref := 'ha-' || left(coalesce(it ->> 'id', d ->> 'id', ''), 60);
+    if d ->> 'formType' = 'Donation' or it ->> 'type' = 'Donation' then
+      insert into womenbusiness.dons (utilisateur, email, montant, date, source, reference) values (uid, em, mt, dt, 'helloasso', ref) on conflict (reference) do nothing;
+      continue;
+    end if;
+    tf := '';
+    if ty = 'billet' then
+      if lien_adh.evenement is not null and ev_pub.id is null then tf := 'adherente';
+      elsif ev_pub.id is not null and lien_adh.evenement is null then tf := 'normal';
+      elsif ev.id is not null and not ev.gratuit and ev.tarif_adherente is not null then tf := case when mt > 0 and mt <= ev.tarif_adherente then 'adherente' else 'normal' end;
+      end if;
+    end if;
+    insert into womenbusiness.achats (utilisateur, email, evenement, type, libelle, montant, date, source, reference, tarif)
+    values (uid, em, case when ty = 'adhesion' then '' else evid end, ty, left(coalesce(it ->> 'name', d ->> 'formName', slug), 200), mt, dt, 'helloasso', ref, tf)
+    on conflict (reference) do nothing;
+  end loop;
+  if uid is not null then perform womenbusiness._rattacher(uid); end if;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- ---------- Droits d'exécution ----------
+-- Fonctions internes (nom commençant par _) et notification HelloAsso : pas appelables depuis le site
+do $$ declare f record; begin
+  for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'womenbusiness' loop
+    execute format('revoke all on function %s from public, anon, authenticated', f.sig);
+    if left(f.proname, 1) <> '_' and f.proname <> 'helloasso' then
+      execute format('grant execute on function %s to anon, authenticated', f.sig);
+    end if;
+    execute format('grant execute on function %s to service_role', f.sig);
+  end loop;
+end $$;
+
+-- Les événements de l'association (copie de js/events.js ; le bureau la tient à jour en ouvrant Mon espace)
+insert into womenbusiness.evenements (id, titre, debut, fin, billetterie, tarif_adherente, gratuit) values
+  ('vision-board', 'Vision et objectifs 2027', '2027-01-16T09:00', '2027-01-16T13:00', '', 15, false),
+  ('brain-apero', 'Brain Apéro Ti Kozé Business', '2027-03-20T17:00', '2027-03-20T21:00', '', 25, false),
+  ('mompreneur', 'Mom''preneur', '2027-05-22T09:00', '2027-05-22T16:00', '', 40, false),
+  ('conference', 'Grande conférence Women Business', '2027-06-19T18:30', '2027-06-19T22:30', '', 30, false),
+  ('ia', 'L''IA et l''entrepreneuriat', '2027-09-18T09:00', '2027-09-18T13:00', '', 15, false),
+  ('octobre-rose', 'Entreprendre en rose', '2027-10-16T09:00', '2027-10-16T17:00', '', 45, false),
+  ('handicap', 'Femme, entrepreneure et en situation de handicap', '2027-11-20T09:00', '2027-11-20T13:00', '', null, true),
+  ('gala', 'Women Business Awards', '2027-12-11T19:00', '2027-12-12T01:00', '', 75, false),
+  ('conference-2026', 'Conférence Women Business', '2026-10-17T18:30', '2026-10-17T22:30', '', null, true)
+on conflict (id) do nothing;
+
+-- Vérification : doit afficher {"ok": true, "mode": "supabase"}
+select womenbusiness.sante();

@@ -114,7 +114,8 @@
       "<p>" + (intro ? esc(intro) : "Adhérentes : vos tarifs préférentiels et les offres de nos partenaires. Partenaires : votre fiche et vos offres.") + "</p>" +
       '<div class="tabs" role="tablist"><button role="tab" data-tab="connexion" aria-selected="' + (tab === "connexion") + '">Se connecter</button><button role="tab" data-tab="creer" aria-selected="' + (tab === "creer") + '">Créer mon compte</button></div>' +
       (tab === "connexion" ?
-        '<form class="form" data-account="login" novalidate><label>E-mail<input type="email" name="email" required autocomplete="email"></label><label>Mot de passe<input type="password" name="mdp" ' + (API.mode === "demo" ? "" : "required ") + 'autocomplete="current-password"></label><button class="btn" type="submit">Se connecter</button><p class="form-status" role="status"></p></form>' :
+        '<form class="form" data-account="login" novalidate><label>E-mail<input type="email" name="email" required autocomplete="email"></label><label>Mot de passe<input type="password" name="mdp" ' + (API.mode === "demo" ? "" : "required ") + 'autocomplete="current-password"></label><button class="btn" type="submit">Se connecter</button><p class="form-status" role="status"></p>' +
+          (API.mode === "supabase" ? '<button type="button" class="linkish mdp-oublie" data-mdp-oublie>Mot de passe oublié ?</button>' : "") + "</form>" :
         '<form class="form" data-account="signup" novalidate>' +
           '<fieldset class="choice"><legend>Je crée un compte</legend>' +
             '<label><input type="radio" name="type" value="adherente" checked><span><b>Adhérente</b><small>ou future adhérente</small></span></label>' +
@@ -165,10 +166,50 @@
     if (!ok) { st.className = "form-status err"; st.textContent = f.dataset.account === "signup" ? "Complétez les champs obligatoires (mot de passe : 8 caractères minimum)." : "Complétez les champs obligatoires."; return; }
     var d = {}; new FormData(f).forEach(function (v, k) { if (k !== "rgpd") d[k] = String(v).trim(); });
     btn.disabled = true; st.className = "form-status"; st.textContent = "Un instant…";
+    if (f.dataset.account === "nouveau-mdp") {
+      API.changerMdp(d.mdp).then(function () { WB.closeModal(); toast("Mot de passe changé. Vous êtes connectée."); return API.moi().then(API.definirUtilisateur); },
+        function (err) { btn.disabled = false; st.className = "form-status err"; st.textContent = err.message; });
+      return;
+    }
     var p = f.dataset.account === "signup" ? API.inscription(d) : API.connexion(d.email, d.mdp);
     p.then(function (u) {
+      /* en ligne : la connexion attend que la personne clique sur le lien reçu par e-mail */
+      if (u && u.confirmationEnvoyee) {
+        $(".account").innerHTML = '<h2 id="modal-title">Vérifiez votre boîte mail</h2>' +
+          "<p>Un e-mail vient de partir à <b>" + esc(u.email) + "</b>. Cliquez sur le lien qu'il contient pour confirmer votre adresse : votre espace s'ouvrira directement.</p>" +
+          '<p class="small-muted">Rien reçu après quelques minutes ? Regardez dans les courriers indésirables. Si un compte existait déjà avec cette adresse (sur un autre site de l\'association, par exemple), connectez-vous directement avec son mot de passe.</p>' +
+          '<div class="form-actions"><button class="btn btn-ghost btn-small" data-renvoyer-confirmation="' + esc(u.email) + '">Renvoyer l\'e-mail</button><button class="btn btn-small" data-tab="connexion">Se connecter</button></div><p class="form-status" role="status"></p>';
+        return;
+      }
       connecte(u, f.dataset.account === "signup" ? "Bienvenue " + u.prenom + " !" : "Vous êtes connectée.");
-    }, function (err) { btn.disabled = false; st.className = "form-status err"; st.textContent = err.message; });
+    }, function (err) {
+      btn.disabled = false; st.className = "form-status err"; st.textContent = err.message;
+      if (err.code === "non_confirme") st.insertAdjacentHTML("beforeend", ' <button type="button" class="linkish" data-renvoyer-confirmation="' + esc(d.email) + '">Renvoyer le lien</button>');
+    });
+  });
+
+  /* Mot de passe oublié, renvoi du lien de confirmation */
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("[data-mdp-oublie]");
+    if (t) {
+      var f = t.closest("form"), st = $(".form-status", f), email = f.email.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { st.className = "form-status err"; st.textContent = "Indiquez d'abord votre adresse e-mail ci-dessus."; f.email.focus(); return; }
+      st.className = "form-status"; st.textContent = "Un instant…";
+      API.reinitialiserMdp(email).then(function () { st.className = "form-status ok"; st.textContent = "Si un compte existe avec cette adresse, un e-mail vient de partir : cliquez sur son lien pour choisir un nouveau mot de passe."; },
+        function (err) { st.className = "form-status err"; st.textContent = err.message; });
+    }
+    var r = e.target.closest("[data-renvoyer-confirmation]");
+    if (r) {
+      var zone = $(".form-status", r.closest(".account")) || r.parentNode;
+      API.renvoyerConfirmation(r.dataset.renvoyerConfirmation).then(function () { zone.className = "form-status ok"; zone.textContent = "C'est renvoyé : regardez votre boîte mail."; },
+        function (err) { zone.className = "form-status err"; zone.textContent = err.message; });
+    }
+  });
+  /* Retour depuis l'e-mail « mot de passe oublié » : choisir le nouveau mot de passe */
+  if (API.surRecuperation) API.surRecuperation(function () {
+    WB.openModal('<div class="account"><h2 id="modal-title">Nouveau mot de passe</h2><p>Choisissez votre nouveau mot de passe (8 caractères minimum).</p>' +
+      '<form class="form" data-account="nouveau-mdp" novalidate><label>Nouveau mot de passe<input type="password" name="mdp" required minlength="8" autocomplete="new-password"></label>' +
+      '<button class="btn" type="submit">Enregistrer</button><p class="form-status" role="status"></p></form></div>');
   });
 
   /* Demande d'adhésion envoyée depuis la page Adhérer : liée au compte si on est connectée */

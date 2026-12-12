@@ -4,6 +4,17 @@
    Ce qui est marqué  À COMPLÉTER  est encore provisoire.
    ========================================================= */
 window.WB_CONFIG = {
+  /* Base de données Supabase — projet « sites-clients » (le même que Restaurant L'Express),
+     espace « womenbusiness » créé par supabase.sql. Voir LISEZMOI.md.
+     La clé « anon public » est faite pour être publique : la sécurité vient des règles de supabase.sql.
+     NE JAMAIS mettre ici la clé « service_role » ni la clé « Secret ». */
+  supabaseUrl: "https://oyrheihunysjkfgtisle.supabase.co",
+  supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im95cmhlaWh1bnlzamtmZ3Rpc2xlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMjgyMDYsImV4cCI6MjExMjYwNDIwNn0.Ep2RmxtHUTrb2zoauZB_YF_QFx5ARuJZycIbFJLWm3Q",
+  schema: "womenbusiness",   // l'espace de Women Business dans le projet (ne pas changer)
+  /* Adresses où le site utilise la vraie base. Ailleurs (aperçu, fichier ouvert sur l'ordinateur),
+     il reste en mode démonstration et n'écrit rien dans la base. */
+  domaines: ["women-business971.fr", "beatrice971pro-art.github.io"],
+
   nom: "Women Business",
   slogan: "Inspirer et former les femmes dans leur parcours entrepreneurial",
 
