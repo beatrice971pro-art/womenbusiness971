@@ -65,11 +65,11 @@ window.WB_CONFIG = {
   // photo : chemin d'une image dans le dossier img/ (vide = initiales) · mantra : sa phrase, affichée entre guillemets (vide = rien)
   // À COMPLÉTER : les photos et les mantras de chacune.
   conseil: [
-    { nom: "Johana Alvarade-Mozar", role: "Présidente et fondatrice", photo: "img/presidente.jpg", mantra: "",
+    { nom: "Johana Alvarade-Mozar", role: "Présidente et fondatrice", photo: "img/johana.jpg", mantra: "",
       bio: "Entrepreneuse engagée, fondatrice de HAIRLY, marque de produits cosmétiques 100 % naturels." },
     { nom: "Mélissa Mozar", role: "Vice-présidente", photo: "", mantra: "", bio: "" },
     { nom: "Idrissa Zonzon", role: "Secrétaire", photo: "", mantra: "", bio: "" },
-    { nom: "Ophélie Thérésine", role: "Trésorier", photo: "", mantra: "", bio: "" }
+    { nom: "Ophélie Thérésine", role: "Trésorière", photo: "", mantra: "", bio: "" }
   ],
 
   // Le bureau et ses commissions (page L'association). La rubrique reste cachée tant que la liste est vide.
