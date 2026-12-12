@@ -51,7 +51,7 @@
   var definirOnglets = function () {
     if (!user) return [];
     if (user.role === "partenaire") return [["fiche", "Ma fiche"], ["offres", "Mes offres"], ["evenements", "Mes événements"], ["docs", "Kit, bilans, convention"], ["reseau", "Le réseau"], ["achats", "Mes achats et avis"], ["infos", "Mon compte"]];
-    if (user.role === "admin") return [["membres", "Adhésions"], ["pointage", "Accueil et pointage"], ["partenaires", "Partenaires"], ["participations", "Participations et avis"], ["docs", "Documents"], ["secteurs", "Secteurs"], ["asso", "Offres de l'association"], ["billets", "Billetterie adhérente"], ["reseau", "Vue adhérente"], ["infos", "Mon compte"]];
+    if (user.role === "admin") return [["membres", "Adhésions"], ["messages", "Messages reçus"], ["pointage", "Accueil et pointage"], ["partenaires", "Partenaires"], ["participations", "Participations et avis"], ["docs", "Documents"], ["secteurs", "Secteurs"], ["asso", "Offres de l'association"], ["billets", "Billetterie adhérente"], ["reseau", "Vue adhérente"], ["infos", "Mon compte"]];
     return [["accueil", "Mon adhésion"], ["reseau", "Offres et partenaires"], ["annuaire", "Annuaire des membres"], ["docs", "Supports et replays"], ["billets", "Mes tarifs événements"], ["achats", "Mes achats et avis"], ["infos", "Ma fiche"]];
   };
   var afficher = function (id) {
@@ -457,6 +457,34 @@
     chargerListe();
   };
 
+  /* Bureau : les formulaires du site (adhésion, inscription, contact, partenariat, Awards, lettre d'information) */
+  var TYPES_DEM = { adhesion: "Adhésion", inscription: "Inscription à un événement", contact: "Contact", partenariat: "Partenariat", candidature: "Candidature Awards", newsletter: "Lettre d'information" };
+  var CHAMPS_DEM = { prenom: "Prénom", nom: "Nom", email: "E-mail", telephone: "Téléphone", entreprise: "Entreprise", structure: "Structure", activite: "Activité", situation: "Situation",
+    formule: "Formule", objet: "Objet", message: "Message", evenement: "Événement", tarif: "Tarif", besoins: "Besoins particuliers", soutien: "Formule envisagée",
+    candidate: "Candidate", trophee: "Trophée", statuts: "Valeurs acceptées" };
+  VUES.messages = function () {
+    API.adminDemandes().then(function (liste) {
+      var filtre = contenu._filtreDem || "", aTraiter = liste.filter(function (d) { return !d.traite; }).length;
+      var vues = liste.filter(function (d) { return !filtre || (filtre === "atraiter" ? !d.traite : d.type === filtre); });
+      contenu.innerHTML = '<p class="status-line"><b>' + aTraiter + " message" + (aTraiter > 1 ? "s" : "") + " à traiter</b> sur " + liste.length + ". Les formulaires du site arrivent ici ; cochez « Traité » une fois la réponse faite.</p>" +
+        '<label class="select-filtre"><span class="sr-only">Filtrer</span><select data-dem-filtre><option value="">Tous les messages</option><option value="atraiter"' + (filtre === "atraiter" ? " selected" : "") + ">À traiter</option>" +
+          Object.keys(TYPES_DEM).map(function (k) { return '<option value="' + k + '"' + (filtre === k ? " selected" : "") + ">" + TYPES_DEM[k] + "</option>"; }).join("") + "</select></label>" +
+        (vues.length ? '<div class="docs-list messages">' + vues.map(function (d) {
+          var champs = Object.keys(d.donnees || {}).filter(function (k) { return d.donnees[k]; }).map(function (k) {
+            var v = esc(d.donnees[k]);
+            if (k === "email") v = '<a href="mailto:' + esc(d.donnees[k]) + '">' + v + "</a>";
+            if (k === "telephone") v = '<a href="tel:' + esc(String(d.donnees[k]).replace(/\s/g, "")) + '">' + v + "</a>";
+            return "<dt>" + esc(CHAMPS_DEM[k] || k) + "</dt><dd>" + v + "</dd>";
+          }).join("");
+          return '<article class="doc message' + (d.traite ? " traite" : "") + '"><span class="doc-cat">' + esc(TYPES_DEM[d.type] || d.type) + " · " + esc(new Date(d.cree_le).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })) + "</span>" +
+            '<dl class="message-champs">' + champs + "</dl>" +
+            '<div class="offer-admin-bar"><label class="check"><input type="checkbox" data-dem-traite="' + d.id + '"' + (d.traite ? " checked" : "") + "> Traité</label>" +
+            (d.email ? '<a class="linkish" href="mailto:' + esc(d.email) + "?subject=" + encodeURIComponent("Women Business · " + (TYPES_DEM[d.type] || "")) + '">Répondre</a>' : "") +
+            '<button class="link-danger" data-dem-suppr="' + d.id + '">Supprimer</button></div></article>';
+        }).join("") + "</div>" : vide(filtre ? "Aucun message dans cette catégorie." : "Aucun message pour le moment. Les formulaires du site arriveront ici."));
+    }, erreur());
+  };
+
   /* Bureau : liste des secteurs d'activité proposés dans les fiches */
   VUES.secteurs = function () {
     API.secteurs().then(function (liste) {
@@ -603,6 +631,10 @@
     if (s) API.adminUtilisateur(idCompte(s.dataset.adhesion), { adhesion: s.value }).then(function () { VUES.membres(); toast(s.value === "active" ? "Adhésion activée pour un an." : "Adhésion mise à jour."); }, erreur());
     var fin = e.target.closest("[data-fin]");
     if (fin && fin.value) API.adminUtilisateur(idCompte(fin.dataset.fin), { adhesion: "active", adhesionFin: fin.value }).then(function () { VUES.membres(); toast("Date de fin enregistrée."); }, erreur());
+    var fdem = e.target.closest("[data-dem-filtre]");
+    if (fdem) { contenu._filtreDem = fdem.value; VUES.messages(); }
+    var tdem = e.target.closest("[data-dem-traite]");
+    if (tdem) API.adminDemande(Number(tdem.dataset.demTraite), tdem.checked).then(function () { tdem.closest(".message").classList.toggle("traite", tdem.checked); }, erreur());
     var pres = e.target.closest("[data-presence]");
     if (pres) API.adminPresence(Number(pres.dataset.presence), pres.value).then(function () { toast("Présence enregistrée."); }, erreur());
     var ty = e.target.closest("[data-achat-type]");
@@ -675,6 +707,7 @@
     if ((t = e.target.closest("[data-secteur-suppr]")) && confirm("Supprimer ce secteur ? Il sera retiré des fiches qui l'avaient choisi.")) API.supprimerSecteur(Number(t.dataset.secteurSuppr)).then(function () { VUES.secteurs(); toast("Secteur supprimé."); }, erreur());
     if ((t = e.target.closest("[data-confirmer-email]")) && confirm("Confirmer cette adresse e-mail ? Faites-le seulement si vous êtes sûre qu'elle appartient bien à cette personne : ses achats y seront rattachés.")) API.adminUtilisateur(idCompte(t.dataset.confirmerEmail), { emailConfirme: true }).then(function () { VUES.membres(); toast("Adresse confirmée."); }, erreur());
     if ((t = e.target.closest("[data-renvoyer]"))) API.renvoyerConfirmation().then(function (r) { toast(r.dejaConfirme ? "Votre adresse est déjà confirmée." : r.envoye ? "E-mail envoyé : cliquez sur le lien qu'il contient." : "L'envoi d'e-mails n'est pas encore configuré : le bureau peut confirmer votre adresse."); }, erreur());
+    if ((t = e.target.closest("[data-dem-suppr]")) && confirm("Supprimer ce message ?")) API.adminSupprimerDemande(Number(t.dataset.demSuppr)).then(function () { VUES.messages(); toast("Message supprimé."); }, erreur());
     if ((t = e.target.closest("[data-partenaire]"))) API.adminPartenaire(Number(t.dataset.partenaire), t.dataset.statut).then(function () { VUES.partenaires(); toast(t.dataset.statut === "publie" ? "Partenaire publié." : "Partenaire masqué."); }, erreur());
   });
 

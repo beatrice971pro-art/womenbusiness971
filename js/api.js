@@ -131,6 +131,11 @@
     pointage: function (jeton, evenement) { return rpc("pointage", { jeton: jeton, evenement: evenement || null }); },
     /* le bureau tient à jour la copie des événements de js/events.js dans la base (dates, liens HelloAsso, tarifs) */
     syncEvenements: function (liste) { return rpc("sync_evenements", { liste: liste }); },
+    /* formulaires du site, enregistrés en ligne et lus par le bureau */
+    envoyerDemande: function (type, donnees) { return rpc("envoyer_demande", { type: type, donnees: donnees }); },
+    adminDemandes: function () { return rpc("admin_demandes").then(function (r) { return r.demandes; }); },
+    adminDemande: function (id, traite) { return rpc("admin_demande", { did: id, traite: !!traite }); },
+    adminSupprimerDemande: function (id) { return rpc("admin_supprimer_demande", { did: id }); },
     /* lien « mot de passe oublié » : appelé quand la personne arrive depuis l'e-mail de réinitialisation */
     surRecuperation: function (fn) { sb.auth.onAuthStateChange(function (evenement) { if (evenement === "PASSWORD_RECOVERY") fn(); }); }
   };
@@ -182,12 +187,16 @@
         { id: 1, utilisateur_id: 1, email: "adherente@demo.fr", montant: 20, date: ilYa(30), source: "helloasso" },
         { id: 2, utilisateur_id: null, email: "donatrice@exemple.fr", montant: 50, date: ilYa(12), source: "manuel" }
       ],
+      demandes: [
+        { id: 1, type: "contact", donnees: { nom: "Nadia Exemple", email: "nadia@exemple.fr", objet: "Devenir bénévole", message: "Bonjour, je voudrais aider pour l'organisation du gala. (message d'exemple)" }, email: "nadia@exemple.fr", utilisateur: null, traite: false, cree_le: new Date(Date.now() - 864e5).toISOString() },
+        { id: 2, type: "newsletter", donnees: { email: "lectrice@exemple.fr" }, email: "lectrice@exemple.fr", utilisateur: null, traite: true, cree_le: new Date(Date.now() - 3 * 864e5).toISOString() }
+      ],
       evenementsPartenaires: [
         { id: 1, partenaire_id: 1, titre: "Atelier maquillage pro (exemple)", description: "Apprendre un maquillage naturel pour vos photos et vos rendez-vous professionnels.", debut: "2027-02-13T10:00", fin: "2027-02-13T12:00", lieu: "Ti Kaz Beauté, Baie-Mahault", tarif: "20 € · -20 % pour les adhérentes", lien: "", statut: "publie" }
       ]
     };
   };
-  var VERSION_DEMO = 6; // à augmenter quand les données d'exemple changent
+  var VERSION_DEMO = 7; // à augmenter quand les données d'exemple changent
   var base = function () {
     var b = lire(DEMO_KEY, null), change = false;
     if (!b || b.version !== VERSION_DEMO) { b = semer(); b.version = VERSION_DEMO; change = true; }
@@ -581,6 +590,15 @@
     reinitialiserMdp: demo(function () { throw Err("En démonstration, il n'y a pas de mot de passe : choisissez un des comptes d'exemple."); }),
     changerMdp: demo(function () { return { ok: true }; }),
     syncEvenements: demo(function () { return { ok: true }; }),
+    envoyerDemande: demo(function (type, donnees) {
+      var b = base(), u = actuel(b), d = {};
+      Object.keys(donnees || {}).forEach(function (k) { if (k !== "rgpd" && k !== "_subject") d[k] = String(donnees[k]).slice(0, 2000); });
+      b.demandes.push({ id: ++b.prochainId, type: type, donnees: d, email: String(d.email || "").toLowerCase(), utilisateur: u ? u.id : null, traite: false, cree_le: new Date().toISOString() });
+      sauver(b); return { ok: true };
+    }),
+    adminDemandes: demo(function () { var b = base(), u = actuel(b); exiger(u, ["admin"]); return b.demandes.slice().reverse(); }),
+    adminDemande: demo(function (id, traite) { var b = base(), u = actuel(b); exiger(u, ["admin"]); b.demandes.forEach(function (d) { if (d.id === id) d.traite = !!traite; }); sauver(b); return { ok: true }; }),
+    adminSupprimerDemande: demo(function (id) { var b = base(), u = actuel(b); exiger(u, ["admin"]); b.demandes = b.demandes.filter(function (d) { return d.id !== id; }); sauver(b); return { ok: true }; }),
     surRecuperation: function () {},
     /* propre au mode démo : se connecter d'un clic avec un compte d'exemple */
     comptesDemo: [
