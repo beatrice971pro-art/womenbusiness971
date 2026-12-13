@@ -137,7 +137,36 @@
     adminDemande: function (id, traite) { return rpc("admin_demande", { did: id, traite: !!traite }); },
     adminSupprimerDemande: function (id) { return rpc("admin_supprimer_demande", { did: id }); },
     /* lien « mot de passe oublié » : appelé quand la personne arrive depuis l'e-mail de réinitialisation */
-    surRecuperation: function (fn) { sb.auth.onAuthStateChange(function (evenement) { if (evenement === "PASSWORD_RECOVERY") fn(); }); }
+    surRecuperation: function (fn) { sb.auth.onAuthStateChange(function (evenement) { if (evenement === "PASSWORD_RECOVERY") fn(); }); },
+    /* ---- Outil de gestion ---- */
+    adminRole: function (id, d) { return rpc("admin_role", { uid: id, d: d }); },
+    adminRetirer: function (id) { return rpc("admin_retirer", { uid: id }); },
+    creerCompte: function (d) { return comptes(Object.assign({ action: "creer" }, d)); },
+    mdpCompte: function (id, mdp) { return comptes({ action: "mdp", uid: id, mdp: mdp }); },
+    publicationsPubliques: function () { return rpc("publications_publiques").then(function (r) { return r.publications; }); },
+    publication: function (id) { return rpc("publication", { pid: Number(String(id).replace(/^p/, "")) }).then(function (r) { return r.publication; }); },
+    mesPublications: function () { return rpc("mes_publications").then(function (r) { return r.publications; }); },
+    adminPublications: function () { return rpc("admin_publications").then(function (r) { return r.publications; }); },
+    enregistrerPublication: function (d) { return rpc("enregistrer_publication", { d: d }).then(function (r) { return r.publication; }); },
+    supprimerPublication: function (num) { return rpc("supprimer_publication", { pid: num }); },
+    parametresPublics: function () { return rpc("parametres_publics"); },
+    adminParametres: function () { return rpc("admin_parametres"); },
+    majParametre: function (cle, valeur) { return rpc("maj_parametre", { cle: cle, valeur: valeur }); },
+    courriers: function () { return rpc("courriers").then(function (r) { return r.courriers; }); },
+    enregistrerCourrier: function (d) { return rpc("enregistrer_courrier", { d: d }); },
+    supprimerCourrier: function (id) { return rpc("supprimer_courrier", { cid: id }); }
+  };
+  /* création de comptes et nouveaux mots de passe : fonction serveur « womenbusiness-comptes » (clé de service côté Supabase) */
+  var comptes = function (corps) {
+    return sb.functions.invoke("womenbusiness-comptes", { body: corps }).then(function (r) {
+      if (!r.error) return r.data;
+      var ctx = r.error.context;
+      return (ctx && ctx.json ? ctx.json().catch(function () { return {}; }) : Promise.resolve({})).then(function (d) {
+        if (d && d.erreur) throw Err(d.erreur);
+        if (ctx && ctx.status === 404) throw Err("La fonction « womenbusiness-comptes » n'est pas encore installée dans Supabase (voir LISEZMOI).");
+        throw traduire(r.error.message);
+      });
+    }, function (e) { throw traduire(e && e.message); });
   };
 
   /* ---------------- Mode démonstration ---------------- */
@@ -152,7 +181,8 @@
           annuaire: true, activite: "Expertise comptable", presentation: "Accompagne les créatrices dans leurs premiers pas (profil fictif).", ville: "Baie-Mahault", site: "", instagram: "",
           pseudo: "", secteurs: [5, 8], affichage: null },
         { id: 3, email: "partenaire@demo.fr", role: "partenaire", prenom: "Carole", nom: "Démo", telephone: "0690 00 00 00", entreprise: "Ti Kaz Beauté", adhesion: "non", formule: "", adhesionDebut: null, adhesionFin: null, creeLe: aujourdhui() },
-        { id: 4, email: "admin@demo.fr", role: "admin", prenom: "Bureau", nom: "Women Business", telephone: "", entreprise: "", adhesion: "active", formule: "", adhesionDebut: null, adhesionFin: null, creeLe: aujourdhui() }
+        { id: 4, email: "admin@demo.fr", role: "admin", superAdmin: true, prenom: "Béatrice", nom: "Super admin", telephone: "", entreprise: "", adhesion: "active", formule: "", adhesionDebut: null, adhesionFin: null, creeLe: aujourdhui() },
+        { id: 6, email: "bureau@demo.fr", role: "admin", prenom: "Johana", nom: "Bureau (exemple)", telephone: "", entreprise: "", adhesion: "active", formule: "", adhesionDebut: null, adhesionFin: null, creeLe: aujourdhui() }
       ],
       partenaires: [
         { id: 1, utilisateur_id: 3, nom: "Ti Kaz Beauté (exemple)", categorie: "Beauté et bien-être", description: "Institut de beauté fictif, créé pour la démonstration de l'espace partenaire.", logo: "", site: "", instagram: "", telephone: "0690 00 00 00", adresse: "Baie-Mahault", statut: "publie" },
@@ -191,12 +221,18 @@
         { id: 1, type: "contact", donnees: { nom: "Nadia Exemple", email: "nadia@exemple.fr", objet: "Devenir bénévole", message: "Bonjour, je voudrais aider pour l'organisation du gala. (message d'exemple)" }, email: "nadia@exemple.fr", utilisateur: null, traite: false, cree_le: new Date(Date.now() - 864e5).toISOString() },
         { id: 2, type: "newsletter", donnees: { email: "lectrice@exemple.fr" }, email: "lectrice@exemple.fr", utilisateur: null, traite: true, cree_le: new Date(Date.now() - 3 * 864e5).toISOString() }
       ],
+      publications: [
+        { num: 1, titre: "Bienvenue dans votre espace (exemple)", categorie: "Vie de l'association", resume: "Les informations du bureau réservées aux adhérentes s'affichent ici.", contenu: "Retrouvez ici les annonces du bureau : appels à bénévoles, documents à signer, dates à retenir.\n\nCette publication est un exemple de la démonstration.", image: "", publicSite: false, adherentes: true, partenaires: false, aLaUne: false, publie: true, debut: null, fin: null, creeLe: new Date(Date.now() - 864e5).toISOString() },
+        { num: 2, titre: "Partenaires : le kit de communication 2027 (exemple)", categorie: "Partenaires", resume: "Logos, visuels et calendrier pour annoncer notre partenariat.", contenu: "Le kit est disponible dans l'onglet « Kit, bilans, convention ».", image: "", publicSite: false, adherentes: false, partenaires: true, aLaUne: false, publie: true, debut: null, fin: null, creeLe: new Date(Date.now() - 2 * 864e5).toISOString() }
+      ],
+      courriers: [],
+      parametres: {},
       evenementsPartenaires: [
         { id: 1, partenaire_id: 1, titre: "Atelier maquillage pro (exemple)", description: "Apprendre un maquillage naturel pour vos photos et vos rendez-vous professionnels.", debut: "2027-02-13T10:00", fin: "2027-02-13T12:00", lieu: "Ti Kaz Beauté, Baie-Mahault", tarif: "20 € · -20 % pour les adhérentes", lien: "", statut: "publie" }
       ]
     };
   };
-  var VERSION_DEMO = 7; // à augmenter quand les données d'exemple changent
+  var VERSION_DEMO = 8; // à augmenter quand les données d'exemple changent
   var base = function () {
     var b = lire(DEMO_KEY, null), change = false;
     if (!b || b.version !== VERSION_DEMO) { b = semer(); b.version = VERSION_DEMO; change = true; }
@@ -218,6 +254,7 @@
     p.adhesionActive = active(u);
     p.pseudo = u.pseudo || ""; p.secteurs = u.secteurs || []; p.affichage = affichageDe(u);
     p.emailConfirme = true; // en démonstration, les adresses sont considérées comme confirmées
+    p.superAdmin = u.role === "admin" && !!u.superAdmin;
     if (u.role === "partenaire") p.partenaire = ficheDe(b, u);
     return p;
   };
@@ -263,6 +300,14 @@
     if (u.role !== "admin") { var f = ficheDe(b, u); if (!f || o.partenaire_id !== f.id) throw Err("Cette offre ne vous appartient pas."); }
     return o;
   };
+  var utilisatrice = function (b, id) { var c = b.utilisateurs.filter(function (x) { return x.id === id; })[0]; if (!c) throw Err("Compte introuvable."); return c; };
+  /* une administratrice gère les adhérentes et les partenaires ; seule la super administratrice gère les comptes du bureau */
+  var peutGerer = function (u, c, nouveau) { if (!u.superAdmin && (c.role === "admin" || nouveau === "admin")) throw Err("Seule la super administratrice peut gérer les comptes du bureau."); };
+  var pubEnLigne = function (p) { var n = new Date().toISOString(); return p.publie && (!p.debut || p.debut <= n) && (!p.fin || p.fin > n); };
+  var pubPour = function (p, u) { return p.publicSite || (!!u && (u.role === "admin" || (p.partenaires && u.role === "partenaire") || (p.adherentes && u.role === "adherente" && active(u)))); };
+  var pubDate = function (p) { return p.debut || p.creeLe; };
+  var parDate = function (x, y) { return pubDate(x) < pubDate(y) ? 1 : -1; };
+  var pubVue = function (p) { var c = JSON.parse(JSON.stringify(p)); c.id = "p" + p.num; c.date = new Date(new Date(pubDate(p)).getTime() - 4 * 36e5).toISOString().slice(0, 10); return c; };
   /* chaque action démo s'exécute de façon asynchrone, comme le serveur */
   var demo = function (fn) { return function () { var args = arguments; return new Promise(function (ok) { ok(fn.apply(null, args)); }); }; };
 
@@ -600,10 +645,114 @@
     adminDemande: demo(function (id, traite) { var b = base(), u = actuel(b); exiger(u, ["admin"]); b.demandes.forEach(function (d) { if (d.id === id) d.traite = !!traite; }); sauver(b); return { ok: true }; }),
     adminSupprimerDemande: demo(function (id) { var b = base(), u = actuel(b); exiger(u, ["admin"]); b.demandes = b.demandes.filter(function (d) { return d.id !== id; }); sauver(b); return { ok: true }; }),
     surRecuperation: function () {},
+    /* ---- Outil de gestion ---- */
+    adminRole: demo(function (id, d) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      var c = utilisatrice(b, id), r = d && d.role;
+      if (["adherente", "partenaire", "admin"].indexOf(r) < 0) throw Err("Profil inconnu.");
+      peutGerer(u, c, r);
+      var sup = r === "admin" && d.superAdmin === true;
+      if (c === u && (r !== "admin" || (u.superAdmin && !sup))) throw Err("Vous ne pouvez pas retirer vos propres droits : demandez à une autre super administratrice.");
+      var avant = c.role; c.role = r; c.superAdmin = sup;
+      var f = ficheDe(b, c);
+      if (r === "partenaire" && !f) b.partenaires.push({ id: ++b.prochainId, utilisateur_id: c.id, nom: c.entreprise || "", categorie: "", description: "", logo: "", site: "", instagram: "", telephone: c.telephone || "", adresse: "", statut: "en_attente" });
+      else if (avant === "partenaire" && r !== "partenaire" && f) f.statut = "masque";
+      sauver(b); return { ok: true };
+    }),
+    adminRetirer: demo(function (id) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      var c = utilisatrice(b, id);
+      if (c === u) throw Err("Vous ne pouvez pas retirer votre propre accès.");
+      peutGerer(u, c);
+      var f = ficheDe(b, c);
+      if (f) { b.partenaires = b.partenaires.filter(function (p) { return p !== f; }); b.offres = b.offres.filter(function (o) { return o.partenaire_id !== f.id; }); }
+      b.utilisateurs = b.utilisateurs.filter(function (x) { return x !== c; });
+      sauver(b); return { ok: true };
+    }),
+    creerCompte: demo(function (d) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      var email = String(d.email || "").trim().toLowerCase(), r = d.role;
+      if (["adherente", "partenaire", "admin"].indexOf(r) < 0) throw Err("Profil inconnu.");
+      if (r === "admin" && !u.superAdmin) throw Err("Seule la super administratrice peut créer un compte du bureau.");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Err("Adresse e-mail invalide.");
+      if (!String(d.prenom || "").trim()) throw Err("Indiquez le prénom.");
+      if (b.utilisateurs.some(function (x) { return x.email === email; })) throw Err("Cette personne a déjà un compte Women Business : changez son profil dans la liste.");
+      if (String(d.mdp || "").length < 8) throw Err("Mot de passe provisoire : 8 caractères minimum.");
+      var c = { id: ++b.prochainId, email: email, role: r, superAdmin: r === "admin" && d.superAdmin === true, prenom: String(d.prenom).trim(), nom: String(d.nom || "").trim(), telephone: String(d.telephone || "").trim(), entreprise: String(d.entreprise || "").trim(), adhesion: "non", formule: "", adhesionDebut: null, adhesionFin: null, creeLe: aujourdhui() };
+      b.utilisateurs.push(c);
+      if (r === "partenaire") b.partenaires.push({ id: ++b.prochainId, utilisateur_id: c.id, nom: c.entreprise, categorie: "", description: "", logo: "", site: "", instagram: "", telephone: c.telephone, adresse: "", statut: "en_attente" });
+      sauver(b); return { ok: true, id: c.id, existant: false };
+    }),
+    mdpCompte: demo(function (id, mdp) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      peutGerer(u, utilisatrice(b, id));
+      if (String(mdp || "").length < 8) throw Err("Le mot de passe doit faire au moins 8 caractères.");
+      return { ok: true };
+    }),
+    publicationsPubliques: demo(function () {
+      return base().publications.filter(function (p) { return p.publicSite && pubEnLigne(p); }).sort(parDate).map(function (p) { var c = pubVue(p); c.contenu = ""; return c; });
+    }),
+    publication: demo(function (id) {
+      var b = base(), u = actuel(b), num = Number(String(id).replace(/^p/, ""));
+      var p = b.publications.filter(function (x) { return x.num === num; })[0];
+      if (!p || !(pubEnLigne(p) || (u && u.role === "admin")) || !pubPour(p, u)) throw Err("Publication introuvable ou réservée aux membres.");
+      return pubVue(p);
+    }),
+    mesPublications: demo(function () {
+      var b = base(), u = actuel(b); exiger(u);
+      return b.publications.filter(function (p) {
+        return pubEnLigne(p) && ((p.adherentes && u.role === "adherente" && active(u)) || (p.partenaires && u.role === "partenaire") || (u.role === "admin" && (p.adherentes || p.partenaires)));
+      }).sort(parDate).map(pubVue);
+    }),
+    adminPublications: demo(function () { var b = base(), u = actuel(b); exiger(u, ["admin"]); return b.publications.slice().sort(function (x, y) { return x.creeLe < y.creeLe ? 1 : -1; }).map(pubVue); }),
+    enregistrerPublication: demo(function (d) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      var img = String(d.image || "");
+      if (img && !/^data:image\/(jpeg|png|webp);base64,|^https:\/\/|^img\/[a-z0-9._-]+$/.test(img)) throw Err("Image non reconnue.");
+      if (img.length > 900000) throw Err("Photo trop lourde : choisissez une image plus petite.");
+      if (!String(d.titre || "").trim()) throw Err("Donnez un titre à la publication.");
+      if (!(d.publicSite || d.adherentes || d.partenaires)) throw Err("Cochez au moins un public : tout le site, les adhérentes ou les partenaires.");
+      if (d.debut && d.fin && d.fin <= d.debut) throw Err("La fin doit être après le début.");
+      var p = d.num ? b.publications.filter(function (x) { return x.num === Number(d.num); })[0] : null;
+      if (d.num && !p) throw Err("Publication introuvable.");
+      if (!p) { p = { num: ++b.prochainId, creeLe: new Date().toISOString() }; b.publications.push(p); }
+      Object.assign(p, { titre: String(d.titre).trim().slice(0, 160), categorie: String(d.categorie || "").trim().slice(0, 40) || "Actualité", resume: String(d.resume || "").trim().slice(0, 400),
+        contenu: String(d.contenu || "").slice(0, 20000), image: img, publicSite: !!d.publicSite, adherentes: !!d.adherentes, partenaires: !!d.partenaires,
+        aLaUne: !!d.aLaUne, publie: d.publie !== false, debut: d.debut || null, fin: d.fin || null, majLe: new Date().toISOString() });
+      sauver(b); return pubVue(p);
+    }),
+    supprimerPublication: demo(function (num) { var b = base(), u = actuel(b); exiger(u, ["admin"]); b.publications = b.publications.filter(function (p) { return p.num !== num; }); sauver(b); return { ok: true }; }),
+    parametresPublics: demo(function () {
+      var P = base().parametres || {}, a = Object.assign({}, P.association || {}); delete a.signature;
+      return { association: a, conseil: P.conseil || null, commissions: P.commissions || null };
+    }),
+    adminParametres: demo(function () {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]); var P = b.parametres || {};
+      return { association: P.association || {}, conseil: P.conseil || null, commissions: P.commissions || null };
+    }),
+    majParametre: demo(function (cle, valeur) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      if (!u.superAdmin) throw Err("Réservé à la super administratrice.");
+      if (["association", "conseil", "commissions"].indexOf(cle) < 0) throw Err("Réglage inconnu.");
+      if (JSON.stringify(valeur).length > 4000000) throw Err("Trop lourd : réduisez la taille des photos.");
+      b.parametres = b.parametres || {}; b.parametres[cle] = valeur;
+      try { sauver(b); } catch (e) { throw Err("Le navigateur manque de place pour la démonstration : réduisez la taille des photos."); }
+      return { ok: true };
+    }),
+    courriers: demo(function () { var b = base(), u = actuel(b); exiger(u, ["admin"]); return b.courriers.slice().sort(function (x, y) { return x.majLe < y.majLe ? 1 : -1; }); }),
+    enregistrerCourrier: demo(function (d) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      var c = d.id ? b.courriers.filter(function (x) { return x.id === Number(d.id); })[0] : null;
+      if (d.id && !c) throw Err("Courrier introuvable.");
+      if (!c) { c = { id: ++b.prochainId, creeLe: new Date().toISOString(), auteur: (u.prenom + " " + u.nom).trim() }; b.courriers.push(c); }
+      Object.assign(c, { modele: d.modele || "libre", titre: String(d.titre || "").slice(0, 200), donnees: d.donnees || {}, majLe: new Date().toISOString() });
+      sauver(b); return { ok: true, id: c.id };
+    }),
+    supprimerCourrier: demo(function (id) { var b = base(), u = actuel(b); exiger(u, ["admin"]); b.courriers = b.courriers.filter(function (c) { return c.id !== id; }); sauver(b); return { ok: true }; }),
     /* propre au mode démo : se connecter d'un clic avec un compte d'exemple */
     comptesDemo: [
       ["adherente@demo.fr", "Adhérente"],
-      ["partenaire@demo.fr", "Partenaire"], ["admin@demo.fr", "Bureau (administratrice)"]
+      ["partenaire@demo.fr", "Partenaire"], ["bureau@demo.fr", "Bureau (administratrice)"], ["admin@demo.fr", "Super administratrice"]
     ],
     reinitialiserDemo: function () { effacer(DEMO_KEY); effacer(DEMO_SESSION); }
   };

@@ -30,6 +30,25 @@
   EVENTS.forEach(function (e) { e.start = toDate(e.debut); e.end = toDate(e.fin); });
   NEWS.forEach(function (n) { n.d = toDate(n.date); });
   NEWS.sort(function (a, b) { return b.d - a.d; });
+  /* Publications de l'outil de gestion (gestion.html) : ajoutées aux actualités du site */
+  var enActu = function (p) {
+    return { id: p.id, date: p.date, d: toDate(p.date), categorie: p.categorie || "Actualité", titre: p.titre, resume: p.resume || "", image: p.image || "",
+      aLaUne: !!p.aLaUne, prive: !p.publicSite, contenu: String(p.contenu || "").split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean) };
+  };
+  var publications = null;
+  var quandPublications = function (fn) {
+    var API = window.WB_API;
+    if (!API || !API.publicationsPubliques) return;
+    if (!publications) publications = API.publicationsPubliques().then(function (l) {
+      var ajout = (l || []).map(enActu).filter(function (x) { return !NEWS.some(function (y) { return y.id === x.id; }); });
+      if (!ajout.length) return false;
+      if (ajout.some(function (x) { return x.aLaUne; })) NEWS.forEach(function (n) { n.aLaUne = false; }); // la dernière « à la une » l'emporte
+      ajout.forEach(function (x) { NEWS.push(x); });
+      NEWS.sort(function (a, b) { return b.d - a.d; });
+      return true;
+    }, function () { return false; });
+    publications.then(function (change) { if (change) fn(); });
+  };
   var isPast = function (e) { return e.end < now(); };
   var upcoming = function () { return EVENTS.filter(function (e) { return !isPast(e); }).sort(function (a, b) { return a.start - b.start; }); };
   var findEvent = function (id) { return EVENTS.filter(function (x) { return x.id === id; })[0]; };
@@ -140,12 +159,16 @@
       var g = C.galerie[+b.dataset.photo];
       openModal('<div class="lightbox"><h2 id="modal-title" class="sr-only">' + esc(g.legende) + '</h2><img src="' + esc(g.src) + '" alt="' + esc(g.legende) + '"><p>' + esc(g.legende) + "</p></div>");
     });
-    var une = NEWS.filter(function (n) { return n.aLaUne; })[0] || NEWS[0];
-    if (une) {
+    var actusAccueil = function () {
+      var une = NEWS.filter(function (n) { return n.aLaUne; })[0] || NEWS[0];
+      if (!une) return;
       fill("#home-featured", '<a class="featured reveal" href="article.html?id=' + encodeURIComponent(une.id) + '">' + newsVisual(une, true) +
         '<div class="featured-body"><p class="news-meta"><span class="pill">À la une</span>' + fmtDate(une.d) + "</p><h3>" + esc(une.titre) + "</h3><p>" + esc(une.resume) + '</p><span class="more">Lire l\'article →</span></div></a>');
       fill("#home-news", NEWS.filter(function (n) { return n !== une; }).slice(0, 3).map(newsCard).join(""));
-    }
+      observeReveal();
+    };
+    actusAccueil();
+    quandPublications(actusAccueil);
     fill("#home-events", upcoming().slice(0, 3).map(eventCard).join("") || "<p>Le programme de la prochaine saison arrive bientôt.</p>");
   };
 
@@ -164,6 +187,7 @@
     }
     fill("#don-bouton", boutonDon(""));
     fill("#don-fiscal", C.recuFiscal ? "Votre don ouvre droit à un reçu fiscal : 66 % de son montant est déductible de vos impôts, dans la limite de 20 % de vos revenus imposables." : "");
+    var equipe = function () {
     /* Conseil d'administration : photo (ou initiales), rôle, mantra si renseigné */
     fill("#conseil", (C.conseil || []).map(function (m) {
       var initials = m.nom.split(" ").map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase();
@@ -173,14 +197,23 @@
         (m.bio ? "<p>" + esc(m.bio) + "</p>" : "") + "</article>";
     }).join(""));
     /* Bureau et commissions : la rubrique n'apparaît que lorsqu'elle est remplie dans config.js */
+    $("#commissions-section").hidden = !(C.commissions || []).length;
     if ((C.commissions || []).length) {
-      $("#commissions-section").hidden = false;
       fill("#commissions", C.commissions.map(function (c) {
         return '<article class="commission reveal"><h3>' + esc(c.nom) + "</h3>" + (c.mission ? "<p>" + esc(c.mission) + "</p>" : "") +
           (c.responsable ? '<p class="commission-resp"><span>Responsable</span>' + esc(c.responsable) + "</p>" : "") +
           (c.membres && c.membres.length ? '<p class="commission-membres"><span>Membres</span>' + c.membres.map(esc).join(" · ") + "</p>" : "") + "</article>";
       }).join(""));
     }
+    observeReveal();
+    };
+    equipe();
+    /* le conseil et les commissions se mettent à jour depuis l'outil de gestion (sinon : config.js) */
+    if (window.WB_API && window.WB_API.parametresPublics) window.WB_API.parametresPublics().then(function (p) {
+      if (p && p.conseil && p.conseil.length) C.conseil = p.conseil;
+      if (p && p.commissions) C.commissions = p.commissions;
+      if (p && (p.conseil || p.commissions)) equipe();
+    }, function () {});
     fill("#editions", (C.editions || []).map(function (e) {
       return '<article class="edition reveal' + (e.a_venir ? " upcoming" : "") + '"><div class="edition-num">' + esc(e.num) + "<small>" + (e.a_venir ? "À venir · " : "") + esc(e.date) + "</small></div>" +
         "<div><h3>" + esc(e.lieu) + "</h3><p>" + esc(e.texte) + "</p>" + (e.panel ? "<p>" + esc(e.panel) + "</p>" : "") +
@@ -234,11 +267,14 @@
   };
 
   pages.actualites = function () {
-    var cats = ["Toutes"].concat(NEWS.map(function (n) { return n.categorie; }).filter(function (c, i, a) { return a.indexOf(c) === i; }));
     var state = { cat: "Toutes", q: "" };
     var params = new URLSearchParams(location.search);
-    if (params.get("categorie") && cats.indexOf(params.get("categorie")) > -1) state.cat = params.get("categorie");
-    fill("#news-filters", cats.map(function (c) { return '<button class="chip' + (c === state.cat ? " is-active" : "") + '" data-cat="' + esc(c) + '">' + esc(c) + "</button>"; }).join(""));
+    var filtres = function () {
+      var cats = ["Toutes"].concat(NEWS.map(function (n) { return n.categorie; }).filter(function (c, i, a) { return a.indexOf(c) === i; }));
+      if (params.get("categorie") && cats.indexOf(params.get("categorie")) > -1 && state.cat === "Toutes") state.cat = params.get("categorie");
+      fill("#news-filters", cats.map(function (c) { return '<button class="chip' + (c === state.cat ? " is-active" : "") + '" data-cat="' + esc(c) + '">' + esc(c) + "</button>"; }).join(""));
+    };
+    filtres();
     var norm = function (s) { return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); };
     var render = function () {
       var list = NEWS.filter(function (n) {
@@ -256,11 +292,24 @@
     });
     $("#news-search").addEventListener("input", function (ev) { state.q = ev.target.value.trim(); render(); });
     render();
+    quandPublications(function () { filtres(); render(); });
   };
 
   pages.article = function () {
-    var id = new URLSearchParams(location.search).get("id");
+    var id = new URLSearchParams(location.search).get("id") || "";
     var n = NEWS.filter(function (x) { return x.id === id; })[0];
+    /* publication de l'outil de gestion (id « p12 ») : lue en ligne, éventuellement réservée aux membres */
+    if (!n && /^p\d+$/.test(id) && window.WB_API && window.WB_API.publication && !pages.article.charge) {
+      pages.article.charge = true;
+      fill("#article", '<div class="wrap narrow"><p class="small-muted">Chargement…</p></div>');
+      window.WB_API.charge.then(function () { return window.WB_API.publication(id); }).then(function (p) {
+        var x = enActu(p); if (!NEWS.some(function (y) { return y.id === x.id; })) NEWS.push(x);
+        pages.article(); observeReveal();
+      }, function (e) {
+        fill("#article", '<div class="wrap narrow"><h1>Publication réservée</h1><p>' + esc(e.message) + '</p><a class="btn" href="espace.html">Me connecter</a> <a class="btn btn-ghost" href="actualites.html">Toutes les actualités</a></div>');
+      });
+      return;
+    }
     if (!n) { fill("#article", '<div class="wrap narrow"><h1>Article introuvable</h1><p>Cet article n\'existe pas ou a été retiré.</p><a class="btn" href="actualites.html">Toutes les actualités</a></div>'); return; }
     document.title = n.titre + " · Women Business";
     var body = "", inList = false;
@@ -272,7 +321,7 @@
     if (inList) body += "</ul>";
     var ev = n.evenement && findEvent(n.evenement);
     var evBox = ev && !isPast(ev) ? '<aside class="article-event"><p class="eyebrow">Événement lié</p><h3>' + esc(ev.titre) + "</h3><p>" + esc(quand(ev)) + (heureDebut(ev) ? " · " + heureDebut(ev) : "") + '</p><button class="btn" data-event="' + ev.id + '">Voir et s\'inscrire</button></aside>' : "";
-    var others = NEWS.filter(function (x) { return x !== n; }).slice(0, 3);
+    var others = NEWS.filter(function (x) { return x !== n && !x.prive; }).slice(0, 3);
     fill("#article",
       '<div class="wrap narrow"><a class="back" href="actualites.html">← Toutes les actualités</a>' +
       '<p class="news-meta"><a class="pill" href="actualites.html?categorie=' + encodeURIComponent(n.categorie) + '">' + esc(n.categorie) + "</a>" + fmtDate(n.d) + "</p>" +

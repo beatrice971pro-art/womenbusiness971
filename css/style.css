@@ -986,3 +986,11 @@ body.sombre .sous-nav { background: rgba(29, 20, 23, .95); }
 body.sombre .sous-nav a { color: #f6d3dc; }
 /* L'en-tête reste en haut pendant le défilement (son conteneur doit être collant, pas seulement l'en-tête) */
 #site-header { position: sticky; top: 0; z-index: 50; }
+
+/* Mon espace : informations du bureau (publications de l'outil de gestion) */
+.annonces { display: grid; gap: 16px; }
+.annonce { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 18px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.annonce:not(:has(img)) { grid-template-columns: minmax(0, 1fr); }
+.annonce img { width: 180px; height: 130px; object-fit: cover; border-radius: 12px; }
+.annonce h3 { margin: 4px 0 6px; }
+@media (max-width: 640px) { .annonce { grid-template-columns: minmax(0, 1fr); } .annonce img { width: 100%; height: 160px; } }

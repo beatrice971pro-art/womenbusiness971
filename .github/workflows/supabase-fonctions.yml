@@ -1,4 +1,4 @@
-# Met à jour automatiquement la fonction Supabase « womenbusiness-helloasso » (notifications HelloAsso)
+# Met à jour automatiquement les fonctions Supabase « womenbusiness-helloasso » (notifications HelloAsso) et « womenbusiness-comptes » (comptes créés depuis l outil de gestion)
 # à chaque modification du dossier supabase/functions sur la branche main.
 # Secrets GitHub à créer (Settings > Secrets and variables > Actions) :
 #   SUPABASE_ACCESS_TOKEN : supabase.com > Account > Access Tokens
@@ -24,6 +24,6 @@ jobs:
             echo "Secrets SUPABASE_ACCESS_TOKEN / SUPABASE_PROJECT_ID pas encore créés : rien à faire (voir LISEZMOI, étape F)."
             exit 0
           fi
-          for f in womenbusiness-helloasso; do
+          for f in womenbusiness-helloasso womenbusiness-comptes; do
             supabase functions deploy "$f" --no-verify-jwt --project-ref "${{ secrets.SUPABASE_PROJECT_ID }}" --yes
           done
