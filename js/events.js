@@ -1,5 +1,7 @@
 /* =========================================================
-   PROGRAMME 2027 — modifiez ce fichier pour mettre l'agenda à jour.
+   PROGRAMME 2027 — le plus simple : gestion.html › Agenda (sans toucher à ce fichier).
+   Un événement modifié, créé ou masqué dans l'outil de gestion prend le pas
+   sur ce fichier ; ici, on peut encore modifier ceux jamais touchés dans l'outil.
    - debut / fin : heure de Guadeloupe, format "AAAA-MM-JJTHH:MM"
    - confirme : passez à true quand le lieu et les intervenantes sont validés.
      Tant que c'est false, le site affiche « à confirmer » et ne publie

@@ -181,3 +181,25 @@ body.gestion { background: #f7f1ee; }
   .lettre { max-width: none; }
   .l-tete, .l-titre, .l-tete b { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Agenda */
+.g-evs { display: grid; gap: 12px; }
+.g-ev { display: grid; grid-template-columns: 70px 1fr; gap: 14px; padding: 14px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--card, #fff); }
+.g-ev.masque { opacity: .62; border-style: dashed; }
+.g-ev h3 { margin: 0 0 4px; font-size: 1.1rem; }
+.g-ev p { margin: 0 0 6px; }
+.g-ev-date { display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--sand); color: var(--plum); border-radius: 12px; padding: 8px 4px; align-self: start; text-align: center; }
+.g-ev-date b { font-size: 1.6rem; line-height: 1; }
+.g-ev-date span { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
+.g-ev .g-actions { margin-top: 8px; }
+.g-ev .badge { font-size: .7rem; }
+#ag-editeur:empty { display: none; }
+@media (max-width: 520px) {
+  .g-ev { grid-template-columns: 1fr; }
+  .g-ev-date { flex-direction: row; gap: 6px; justify-self: start; padding: 4px 12px; }
+  .g-ev-date b { font-size: 1.1rem; }
+}
+/* Installer l'application */
+.g-installer { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.g-installer img { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.g-installer div { flex: 1 1 220px; }

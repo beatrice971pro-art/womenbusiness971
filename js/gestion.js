@@ -8,7 +8,7 @@
    ========================================================= */
 (function () {
   "use strict";
-  var API = window.WB_API, C = window.WB_CONFIG || {}, EV = (window.WB_EVENTS || []).slice();
+  var API = window.WB_API, C = window.WB_CONFIG || {}, EV = window.WB_EVENTS || (window.WB_EVENTS = []);
   if (!API) return;
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
@@ -71,6 +71,7 @@
   var RUBRIQUES = [
     ["accueil", "Tableau de bord", "◎"],
     ["publications", "Publications", "✎"],
+    ["agenda", "Agenda", "◆"],
     ["comptes", "Utilisatrices et profils", "☺"],
     ["docs", "Mise à disposition", "⇩"],
     ["courriers", "Courriers et documents types", "✉"],
@@ -124,14 +125,15 @@
         '<div class="g-grille">' +
           '<section class="g-carte"><h2>Raccourcis</h2><div class="g-raccourcis">' +
             '<button class="btn" data-aller="publications">✎ Nouvelle publication</button>' +
+            '<button class="btn btn-ghost" data-aller="agenda">◆ Ajouter un événement</button>' +
             '<button class="btn btn-ghost" data-aller="courriers">✉ Préparer un courrier</button>' +
             '<button class="btn btn-ghost" data-aller="comptes">☺ Créer un compte</button>' +
             '<a class="btn btn-ghost" href="espace.html#pointage">▣ Pointage à l\'entrée</a></div></section>' +
           '<section class="g-carte"><h2>Adhésions qui se terminent dans le mois</h2>' + (bientot.length ? "<ul class=\"g-liste\">" + bientot.map(function (u) { return "<li><b>" + esc(nomDe(u)) + "</b> · fin le " + esc(jourFr(u.adhesionFin)) + ' · <a href="mailto:' + esc(u.email) + '">écrire</a></li>'; }).join("") + "</ul>" : '<p class="small-muted">Aucune pour le moment.</p>') + "</section>" +
         "</div>" +
-        '<section class="g-carte"><h2>Prochains événements</h2><ul class="g-liste">' + EV.filter(function (e) { return (e.fin || e.debut) >= ajd; }).sort(function (a, b) { return a.debut < b.debut ? -1 : 1; }).slice(0, 4).map(function (e) {
+        '<section class="g-carte"><div class="g-entete"><h2>Prochains événements</h2><button class="linkish" data-aller="agenda">Gérer l\'agenda</button></div><ul class="g-liste">' + EV.filter(function (e) { return (e.fin || e.debut) >= ajd; }).sort(function (a, b) { return a.debut < b.debut ? -1 : 1; }).slice(0, 4).map(function (e) {
           return "<li><b>" + esc(e.titre) + "</b> · " + esc(e.datePrecise === false ? e.dateTexte || "date à préciser" : jourFr(e.debut.slice(0, 10))) + "</li>";
-        }).join("") + "</ul></section>";
+        }).join("") + "</ul></section>" + (window.innerWidth <= 820 ? carteInstaller() : "");
     }).catch(echec);
   };
 
@@ -231,6 +233,155 @@
       }
     });
     liste();
+  };
+
+  /* =========================================================
+     AGENDA
+     ========================================================= */
+  var CAT_EV = { phare: "Temps fort", reseau: "Réseau", formation: "Formation", developpement: "Développement perso", "bien-etre": "Bien-être" };
+  var TYPES_EV = ["Atelier", "Afterwork", "Conférence", "Journée", "Gala", "En ligne", "Sortie", "Autre"];
+  var slug = function (t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 45) || "evenement"; };
+  /* la liste complète pour l'outil : js/events.js + base, y compris les événements masqués */
+  var agendaComplet = function () {
+    return API.agenda().then(function (lignes) {
+      var l = JSON.parse(JSON.stringify(API.agendaFichier || [])).map(function (e) { return { e: e, publie: true, gere: false }; });
+      lignes.forEach(function (x) {
+        var e = JSON.parse(JSON.stringify(x.donnees || {})); e.id = x.id;
+        var i = -1; l.forEach(function (y, j) { if (y.e.id === x.id) i = j; });
+        var item = { e: e, publie: x.publie !== false, gere: true, majLe: x.majLe };
+        if (i > -1) l[i] = item; else l.push(item);
+      });
+      /* l'agenda du site affiché dans l'outil (courriers, tableau de bord) suit les modifications */
+      EV.length = 0;
+      JSON.parse(JSON.stringify(API.agendaFichier || [])).forEach(function (e) { EV.push(e); });
+      API.fusionnerAgenda(EV, lignes);
+      return l.sort(function (a, b) { return a.e.debut < b.e.debut ? -1 : 1; });
+    });
+  };
+  VUES.agenda = function () {
+    var liste = [], courant = null, filtre = "avenir";
+    main.innerHTML = '<div class="g-titre"><h1>Agenda</h1><p>Créez et modifiez les événements de l\'association : ils s\'affichent aussitôt sur le site (Agenda, accueil, Mon espace). Le lien HelloAsso au tarif adhérente reste dans <a href="espace.html#billets">Mon espace › Billetterie adhérente</a>.</p></div>' +
+      '<div class="g-actions"><button class="btn" id="ag-nouveau">+ Nouvel événement</button></div>' +
+      '<div id="ag-editeur"></div>' +
+      '<section class="g-carte"><div class="g-entete"><h2>Les événements</h2><div class="g-filtres" id="ag-filtres">' + [["avenir", "À venir"], ["passes", "Passés"], ["masques", "Masqués"], ["tous", "Tous"]].map(function (x) { return '<button class="chip' + (x[0] === filtre ? " is-active" : "") + '" data-filtre="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div></div>" +
+      '<div id="ag-liste"><p class="small-muted">Chargement…</p></div></section>';
+    var maintenant = function () { return new Date(Date.now() - 4 * 36e5).toISOString().slice(0, 16); };
+    var dessiner = function () {
+      var n = maintenant();
+      var l = liste.filter(function (x) {
+        var passe = (x.e.fin || x.e.debut) < n;
+        return filtre === "tous" || (filtre === "masques" ? !x.publie : x.publie && (filtre === "passes" ? passe : !passe));
+      });
+      if (filtre === "passes") l = l.slice().reverse();
+      $("#ag-liste").innerHTML = l.length ? '<div class="g-evs">' + l.map(function (x) {
+        var e = x.e, d = new Date(e.debut + ":00");
+        return '<article class="g-ev' + (x.publie ? "" : " masque") + '"><div class="g-ev-date"><b>' + (e.datePrecise === false ? "?" : d.getDate()) + "</b><span>" + d.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }) + "</span></div>" +
+          '<div class="g-ev-corps"><p class="g-meta">' + esc(e.type || "") + (CAT_EV[e.categorie] ? " · " + CAT_EV[e.categorie] : "") +
+            (x.publie ? "" : ' <span class="badge past">masqué</span>') + (e.confirme ? "" : ' <span class="badge">à confirmer</span>') + (e.complet ? ' <span class="badge full">complet</span>' : "") +
+            (x.gere ? "" : ' <span class="g-public" title="Pas encore modifié dans l\'outil : vient du fichier js/events.js">fichier d\'origine</span>') + "</p>" +
+          "<h3>" + esc(e.titre) + "</h3><p>" + esc(e.datePrecise === false ? (e.dateTexte || "Date à préciser") : jourFr(e.debut.slice(0, 10), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + " · " + e.debut.slice(11).replace(":", " h ")) + (e.lieu ? " · " + esc(e.lieu) : "") + "</p>" +
+          '<div class="g-actions"><button class="btn btn-small" data-modifier="' + esc(e.id) + '">Modifier</button><button class="btn btn-ghost btn-small" data-dupliquer="' + esc(e.id) + '">Dupliquer</button>' +
+          (x.publie ? '<a class="btn btn-ghost btn-small" href="agenda.html#evenement-' + esc(e.id) + '" target="_blank" rel="noopener">Voir</a><button class="btn btn-ghost btn-small g-danger" data-masquer="' + esc(e.id) + '">Masquer</button>' : '<button class="btn btn-ghost btn-small" data-retablir="' + esc(e.id) + '">Remettre en ligne</button>') + "</div></div></article>";
+      }).join("") + "</div>" : vide(filtre === "masques" ? "Aucun événement masqué." : "Aucun événement ici. Créez-en un avec « Nouvel événement ».");
+    };
+    var charger = function () { return agendaComplet().then(function (l) { liste = l; dessiner(); }).catch(echec); };
+    var trouver = function (id) { return liste.filter(function (x) { return x.e.id === id; })[0]; };
+    var idLibre = function (base) { var id = base, i = 2; while (trouver(id)) id = base + "-" + i++; return id; };
+    $("#ag-filtres").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-filtre]"); if (!b) return; filtre = b.dataset.filtre;
+      $$("#ag-filtres .chip").forEach(function (c) { c.classList.toggle("is-active", c === b); }); dessiner();
+    });
+    var enregistrer = function (e, publie, msg) {
+      return API.adminEvenement(e, publie).then(function () { toast(msg); return charger(); }, echec);
+    };
+    $("#ag-liste").addEventListener("click", function (ev) {
+      var t;
+      if ((t = ev.target.closest("[data-modifier]"))) ouvrir(trouver(t.dataset.modifier).e, false);
+      if ((t = ev.target.closest("[data-dupliquer]"))) { var c = JSON.parse(JSON.stringify(trouver(t.dataset.dupliquer).e)); c.titre = c.titre + " (copie)"; ouvrir(c, true); }
+      if ((t = ev.target.closest("[data-masquer]"))) { var x = trouver(t.dataset.masquer); if (confirm("Masquer « " + x.e.titre + " » ? Il disparaît du site (les billets déjà vendus et les avis sont gardés). Vous pourrez le remettre en ligne.")) enregistrer(x.e, false, "Événement masqué"); }
+      if ((t = ev.target.closest("[data-retablir]"))) enregistrer(trouver(t.dataset.retablir).e, true, "Événement remis en ligne");
+    });
+    $("#ag-nouveau").addEventListener("click", function () {
+      ouvrir({ type: "Atelier", categorie: "formation", titre: "", sousTitre: "", debut: "", fin: "", lieu: "", confirme: false, complet: false, places: 20, billetterie: "",
+        tarifs: { adherente: 15, nonAdherente: 25, inclus: "" }, intervenantes: "", accroche: "", deroule: [], offert: "" }, true);
+    });
+    var ouvrir = function (e, nouveau) {
+      courant = { e: e, nouveau: nouveau };
+      var t = e.tarifs || {}, modeTarif = t.surInvitation ? "invitation" : t.gratuit ? "gratuit" : "payant";
+      var modeH = typeof e.horaires === "string" ? "texte" : e.horaires === false ? "aucun" : "auto";
+      var fin = e.fin && e.fin !== e.debut ? e.fin : "";
+      $("#ag-editeur").innerHTML = '<section class="g-carte"><div class="g-entete"><h2>' + (nouveau ? "Nouvel événement" : "Modifier l'événement") + '</h2><button class="linkish" id="ag-fermer">Fermer</button></div>' +
+        '<form class="form g-form" id="ag-form" novalidate>' +
+        '<fieldset class="g-champs"><legend>L\'essentiel</legend>' +
+          '<label>Titre *<input name="titre" required maxlength="120" value="' + esc(e.titre) + '"></label>' +
+          '<label>Sous-titre<input name="sousTitre" maxlength="160" value="' + esc(e.sousTitre || "") + '" placeholder="ex : Poser sa vision et ses objectifs de l\'année"></label>' +
+          '<div class="g-ligne"><label>Type<input name="type" list="ag-types" value="' + esc(e.type || "") + '"><datalist id="ag-types">' + TYPES_EV.map(function (x) { return '<option value="' + x + '">'; }).join("") + "</datalist></label>" +
+          '<label>Rubrique de l\'agenda<select name="categorie">' + Object.keys(CAT_EV).map(function (k) { return '<option value="' + k + '"' + (k === e.categorie ? " selected" : "") + ">" + CAT_EV[k] + "</option>"; }).join("") + "</select></label></div>" +
+        "</fieldset>" +
+        '<fieldset class="g-champs"><legend>Date et lieu</legend>' +
+          '<div class="g-ligne"><label>Début *<input type="datetime-local" name="debut" value="' + esc(e.debut || "") + '" required></label><label>Fin<input type="datetime-local" name="fin" value="' + esc(fin) + '"></label></div>' +
+          '<label class="g-coche"><input type="checkbox" name="imprecise"' + (e.datePrecise === false ? " checked" : "") + '><span>La date exacte n\'est pas encore fixée (le site affiche le mois et le texte ci-dessous)</span></label>' +
+          '<label data-si="imprecise">Texte affiché à la place de la date<input name="dateTexte" value="' + esc(e.dateTexte || "Date à préciser") + '"></label>' +
+          '<div class="g-ligne"><label>Horaire affiché<select name="modeH"><option value="auto">Calculé (ex : 9 h à 13 h)</option><option value="texte">Texte libre</option><option value="aucun">Ne pas afficher d\'heure</option></select></label>' +
+          '<label data-si="horaireTexte">Texte de l\'horaire<input name="horairesTexte" value="' + esc(typeof e.horaires === "string" ? e.horaires : "") + '" placeholder="ex : 19 h à 23 h"></label></div>' +
+          '<div class="g-ligne"><label>Lieu<input name="lieu" value="' + esc(e.lieu || "") + '" placeholder="ex : Espace régional, Basse-Terre"></label><label>Places (0 = sans limite affichée)<input type="number" name="places" min="0" max="5000" value="' + esc(e.places == null ? "" : e.places) + '"></label></div>' +
+          '<label class="g-coche"><input type="checkbox" name="confirme"' + (e.confirme ? " checked" : "") + '><span><b>Confirmé</b> : lieu et intervenantes validés (sinon le site affiche « à confirmer » et ne montre pas les intervenantes)</span></label>' +
+          '<label class="g-coche"><input type="checkbox" name="complet"' + (e.complet ? " checked" : "") + '><span><b>Complet</b> : fermer les inscriptions</span></label>' +
+        "</fieldset>" +
+        '<fieldset class="g-champs"><legend>Tarif et billetterie</legend>' +
+          '<div class="g-ligne"><label>Tarif<select name="modeTarif"><option value="payant">Payant</option><option value="gratuit">Gratuit</option><option value="invitation">Sur invitation</option></select></label>' +
+          '<label data-si="payant">Adhérentes (€)<input type="number" name="adherente" min="0" step="0.5" value="' + esc(t.adherente == null ? "" : t.adherente) + '"></label>' +
+          '<label data-si="payant">Non-adhérentes (€)<input type="number" name="nonAdherente" min="0" step="0.5" value="' + esc(t.nonAdherente == null ? "" : t.nonAdherente) + '"></label></div>' +
+          '<label>Ce qui est compris<input name="inclus" value="' + esc(t.inclus || "") + '" placeholder="ex : matériel et collation compris"></label>' +
+          '<label>Lien de billetterie HelloAsso (tarif normal, public)<input type="url" name="billetterie" value="' + esc(e.billetterie || "") + '" placeholder="https://www.helloasso.com/…"><small>Vide : le site propose une pré-inscription.</small></label>' +
+        "</fieldset>" +
+        '<fieldset class="g-champs"><legend>Présentation</legend>' +
+          '<label>Intervenantes<input name="intervenantes" value="' + esc(e.intervenantes || "") + '" placeholder="ex : Avec Rosy Daily"></label>' +
+          '<label>Accroche<textarea name="accroche" rows="3">' + esc(e.accroche || "") + "</textarea></label>" +
+          '<label>Déroulé (une ligne par étape : heure | ce qui se passe)<textarea name="deroule" rows="5" placeholder="14 h | Accueil et café&#10;14 h 30 | Atelier">' + esc((e.deroule || []).map(function (x) { return x[0] + " | " + x[1]; }).join("\n")) + "</textarea></label>" +
+          '<div class="g-ligne"><label>Vous repartez avec<input name="offert" value="' + esc(e.offert || "") + '"></label><label>Dress code<input name="dressCode" value="' + esc(e.dressCode || "") + '"></label></div>' +
+        "</fieldset>" +
+        '<div class="g-actions"><button class="btn" type="submit" id="ag-ok">' + (nouveau ? "Créer et publier" : "Enregistrer") + '</button><button class="btn btn-ghost" type="button" id="ag-annuler">Annuler</button></div><p class="form-status" role="status"></p></form></section>';
+      var f = $("#ag-form");
+      f.modeH.value = modeH; f.modeTarif.value = modeTarif;
+      var montrer = function () {
+        $$("[data-si=imprecise]", f).forEach(function (x) { x.hidden = !f.imprecise.checked; });
+        $$("[data-si=horaireTexte]", f).forEach(function (x) { x.hidden = f.modeH.value !== "texte"; });
+        $$("[data-si=payant]", f).forEach(function (x) { x.hidden = f.modeTarif.value !== "payant"; });
+      };
+      f.addEventListener("change", montrer); montrer();
+      var fermer = function () { $("#ag-editeur").innerHTML = ""; courant = null; };
+      $("#ag-fermer").addEventListener("click", fermer); $("#ag-annuler").addEventListener("click", fermer);
+      f.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var d = champs(f), st = $(".form-status", f);
+        var err = function (m) { st.className = "form-status err"; st.textContent = m; };
+        if (!d.titre) return err("Donnez un titre à l'événement.");
+        if (!d.debut) return err("Indiquez la date et l'heure de début.");
+        if (d.fin && d.fin < d.debut) return err("La fin doit être après le début.");
+        var x = JSON.parse(JSON.stringify(courant.e));
+        x.id = courant.nouveau ? idLibre(slug(d.titre) + "-" + d.debut.slice(0, 4)) : courant.e.id;
+        delete x.gere; delete x.start; delete x.end;
+        ["titre", "sousTitre", "type", "categorie", "lieu", "billetterie", "intervenantes", "accroche", "offert", "dressCode"].forEach(function (k) { x[k] = d[k]; });
+        if (!x.dressCode) delete x.dressCode;
+        x.debut = d.debut; x.fin = d.fin || d.debut;
+        x.places = Math.max(0, parseInt(d.places, 10) || 0); x.confirme = d.confirme; x.complet = d.complet;
+        if (d.imprecise) { x.datePrecise = false; x.dateTexte = d.dateTexte || "Date à préciser"; } else { delete x.datePrecise; delete x.dateTexte; }
+        if (d.modeH === "texte") x.horaires = d.horairesTexte; else if (d.modeH === "aucun") x.horaires = false; else delete x.horaires;
+        x.tarifs = d.modeTarif === "gratuit" ? { gratuit: true, inclus: d.inclus } : d.modeTarif === "invitation" ? { surInvitation: true, inclus: d.inclus } :
+          { adherente: Number(d.adherente) || 0, nonAdherente: Number(d.nonAdherente) || 0, inclus: d.inclus };
+        x.deroule = d.deroule.split("\n").map(function (l) { var p = l.split("|"); return p.length > 1 ? [p[0].trim(), p.slice(1).join("|").trim()] : ["", l.trim()]; }).filter(function (p) { return p[1]; });
+        occupe($("#ag-ok"), true);
+        API.adminEvenement(x, true).then(function () {
+          toast(courant.nouveau ? "Événement créé et publié" : "Événement enregistré : le site est à jour"); fermer();
+          filtre = (x.fin || x.debut) < maintenant() ? "passes" : "avenir";
+          $$("#ag-filtres .chip").forEach(function (c) { c.classList.toggle("is-active", c.dataset.filtre === filtre); });
+          return charger();
+        }, function (er) { err(er.message); }).then(function () { occupe($("#ag-ok"), false); });
+      });
+      $("#ag-editeur").scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    charger();
   };
 
   /* =========================================================
@@ -701,11 +852,30 @@
   /* =========================================================
      MON COMPTE
      ========================================================= */
+  /* ---- Installer l'outil sur le téléphone (application d'écran d'accueil) ---- */
+  var invite = null;
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); invite = e; $$(".g-installer-btn").forEach(function (b) { b.hidden = false; }); });
+  window.addEventListener("appinstalled", function () { invite = null; toast("Application installée sur l'écran d'accueil"); $$(".g-installer").forEach(function (x) { x.remove(); }); });
+  var installee = function () { return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true; };
+  var carteInstaller = function () {
+    if (installee()) return "";
+    var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    return '<section class="g-carte g-installer"><img src="img/icone-192.png" alt=""><div><h2>L\'outil sur votre téléphone</h2>' +
+      (ios ? "<p>Sur iPhone ou iPad, dans Safari : touchez <b>Partager</b> (le carré avec une flèche) puis <b>Sur l'écran d'accueil</b>. L'outil s'ouvre ensuite comme une application.</p>"
+           : "<p>Ajoutez l'outil sur l'écran d'accueil de votre téléphone : il s'ouvre comme une application, sans passer par le navigateur.</p>" +
+             '<p class="small-muted g-installer-aide">Si le bouton n\'apparaît pas : menu du navigateur (⋮) › <b>Installer l\'application</b> ou <b>Ajouter à l\'écran d\'accueil</b>.</p>') +
+      '</div><button class="btn g-installer-btn" type="button"' + (invite ? "" : " hidden") + ">Installer l'application</button></section>";
+  };
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest(".g-installer-btn") || !invite) return;
+    invite.prompt(); invite.userChoice.then(function () { invite = null; $$(".g-installer-btn").forEach(function (b) { b.hidden = true; }); });
+  });
+
   VUES.compte = function () {
     main.innerHTML = '<div class="g-titre"><h1>Mon compte</h1></div><section class="g-carte"><p><b>' + esc(nomDe(moi)) + "</b> · " + esc(moi.email) + "<br>Profil : " + PROFILS[profilDe(moi)] + "</p>" +
       '<form class="form g-form" id="mdp-form" novalidate><h2>Changer mon mot de passe</h2><div class="g-ligne"><label>Nouveau mot de passe<input type="password" name="a" minlength="8" autocomplete="new-password"></label><label>Le retaper<input type="password" name="b" autocomplete="new-password"></label></div>' +
       '<div class="g-actions"><button class="btn" type="submit">Changer mon mot de passe</button></div><p class="form-status" role="status"></p></form>' +
-      '<p class="g-aide">Votre fiche (téléphone, e-mail…) se modifie dans <a href="espace.html#infos">Mon espace</a>.</p></section>';
+      '<p class="g-aide">Votre fiche (téléphone, e-mail…) se modifie dans <a href="espace.html#infos">Mon espace</a>.</p></section>' + carteInstaller();
     $("#mdp-form").addEventListener("submit", function (e) {
       e.preventDefault(); var d = champs(this), st = $(".form-status", this);
       if (d.a.length < 8) { st.className = "form-status err"; st.textContent = "8 caractères minimum."; return; }
@@ -753,5 +923,5 @@
     aller((location.hash || "").slice(1) || "accueil");
   };
   window.addEventListener("hashchange", function () { var h = (location.hash || "").slice(1); if (moi && moi.role === "admin" && h && h !== rubrique) aller(h); });
-  API.charge.then(function (u) { moi = u; demarrer(); });
+  Promise.all([API.charge, API.agendaPret]).then(function (r) { moi = r[0]; demarrer(); });
 })();
