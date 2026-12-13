@@ -11,9 +11,6 @@ window.WB_CONFIG = {
   supabaseUrl: "https://oyrheihunysjkfgtisle.supabase.co",
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im95cmhlaWh1bnlzamtmZ3Rpc2xlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMjgyMDYsImV4cCI6MjExMjYwNDIwNn0.Ep2RmxtHUTrb2zoauZB_YF_QFx5ARuJZycIbFJLWm3Q",
   schema: "womenbusiness",   // l'espace de Women Business dans le projet (ne pas changer)
-  /* Adresses où le site utilise la vraie base. Ailleurs (aperçu, fichier ouvert sur l'ordinateur),
-     il reste en mode démonstration et n'écrit rien dans la base. */
-  domaines: ["women-business971.fr", "beatrice971pro-art.github.io"],
 
   nom: "Women Business",
   slogan: "Inspirer et former les femmes dans leur parcours entrepreneurial",
@@ -43,13 +40,13 @@ window.WB_CONFIG = {
   // (association d'intérêt général, à vérifier auprès des impôts) : le site l'annoncera alors.
   recuFiscal: false,
 
-  // À COMPLÉTER : formules d'adhésion (montants provisoires)
+  // Formules d'adhésion. prix : à compléter quand le montant est voté (vide = le site n'affiche pas de montant)
   formules: [
-    { nom: "Adhérente", prix: "40 €", periode: "par an", pour: "Entrepreneures, porteuses de projet, indépendantes",
+    { nom: "Adhérente", prix: "", periode: "par an", pour: "Entrepreneures, porteuses de projet, indépendantes",
       avantages: ["Tarif réduit sur tous les événements", "Accès au réseau d'entraide entre membres", "Mise en avant de votre entreprise sur nos réseaux", "Priorité d'inscription aux ateliers"], vedette: true },
-    { nom: "Solidaire", prix: "20 €", periode: "par an", pour: "Étudiantes, jeunes diplômées, demandeuses d'emploi",
+    { nom: "Solidaire", prix: "", periode: "par an", pour: "Étudiantes, jeunes diplômées, demandeuses d'emploi",
       avantages: ["Les mêmes avantages que la formule Adhérente", "Sur simple déclaration, sans justificatif"] },
-    { nom: "Bienfaitrice", prix: "dès 80 €", periode: "par an", pour: "Celles et ceux qui veulent soutenir davantage l'association",
+    { nom: "Bienfaitrice", prix: "", periode: "par an", pour: "Celles et ceux qui veulent soutenir davantage l'association",
       avantages: ["Tous les avantages Adhérente", "Votre nom sur la page des soutiens", "Une invitation au cocktail du gala"] }
   ],
 
@@ -86,7 +83,7 @@ window.WB_CONFIG = {
     { num: "3e", date: "18 octobre 2025", lieu: "Petit-Bourg", photo: "img/conf-2025-groupe.jpg",
       texte: "Animée par Danitzia Logis, directrice artistique de Creola Mag et de Mango Butter.", panel: "Avec Yvelise Rubrice (décoration d'intérieur), Milène Paul (accompagnement des femmes) et Marydza Mulciba alias Miss Z (artiste et autrice)." },
     { num: "4e", date: "17 octobre 2026", lieu: "Le Sensoriel, Baie-Mahault", photo: "",
-      texte: "Sur le thème « Née pour impacter », de 18 h 30 à 22 h 30, un événement privé sur invitation.", panel: "Avec Audrey Cornelie et Dolla." },
+      texte: "Sur le thème « Née pour impacter », de 18 h 30 à 22 h 30, sur billetterie.", panel: "Avec Audrey Cornelie et Dolla." },
     { num: "5e", date: "26 juin 2027", lieu: "Espace régional", photo: "", a_venir: true,
       texte: "La prochaine grande conférence : conférencières, table ronde, pitchs et vote du public.", panel: "" }
   ],
@@ -116,6 +113,6 @@ window.WB_CONFIG = {
     ["Peut-on participer aux événements sans être adhérente ?", "Oui, la plupart de nos événements sont ouverts. Les adhérentes bénéficient d'un tarif réduit et d'une priorité d'inscription."],
     ["Combien de temps dure l'adhésion ?", "Un an, de date à date : une adhésion prise le 20 avril 2027 est valable jusqu'au 20 avril 2028. Si vous renouvelez avant la fin, la nouvelle année s'ajoute à la suite."],
     ["Comment régler ma cotisation ?", "Après votre demande, nous vous envoyons les modalités de paiement par e-mail."],
-    ["Je n'ai pas les moyens de payer un atelier, que faire ?", "Chaque atelier réserve des places solidaires gratuites. Écrivez-nous, ou passez par l'une de nos structures partenaires."]
+    ["Je n'ai pas les moyens de participer à un atelier, que faire ?", "Écrivez-nous en toute discrétion : nous chercherons une solution ensemble."]
   ]
 };

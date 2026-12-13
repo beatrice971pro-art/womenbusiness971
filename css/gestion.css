@@ -203,3 +203,15 @@ body.gestion { background: #f7f1ee; }
 .g-installer { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .g-installer img { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
 .g-installer div { flex: 1 1 220px; }
+
+/* Fiche d'une personne */
+.g-fiche { border: 2px solid var(--plum); }
+.g-fiche h3 { margin: 18px 0 6px; font-size: 1.05rem; }
+.g-infos { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 18px; margin: 0 0 8px; }
+.g-infos div { background: #fffaf7; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; min-width: 0; }
+.g-infos dt { font-size: .75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.g-infos dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.g-fiche-bas { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.g-nom { text-align: left; padding: 0; font: inherit; color: var(--plum); }
+.g-nom:hover b { text-decoration: underline; }
+.g-form input:disabled, .g-form select:disabled, .g-form textarea:disabled { opacity: .75; cursor: not-allowed; }

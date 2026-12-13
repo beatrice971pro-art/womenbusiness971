@@ -38,11 +38,11 @@
   var entete = function () {
     $("#espace-role").textContent = user ? ROLES[user.role] : "Mon espace";
     $("#espace-titre").innerHTML = user ? "Bonjour <em>" + esc(user.prenom || "") + "</em>" : "Mon <em>espace</em>";
-    $("#espace-intro").textContent = !user ? "Connectez-vous pour retrouver vos tarifs, les offres de nos partenaires ou gérer votre fiche partenaire." :
+    $("#espace-intro").textContent = !user ? "Connectez-vous pour retrouver vos avantages, les offres de nos partenaires ou gérer votre fiche partenaire." :
       user.role === "partenaire" ? "Gérez votre fiche et vos offres réservées aux adhérentes Women Business." :
       user.role === "admin" ? "Validez les adhésions et les partenaires, partagez les documents (supports, replays, kit, bilans, conventions), gérez les offres et la billetterie adhérente." :
-      "Vos tarifs préférentiels, les offres de nos partenaires et de l'association.";
-    $("#espace-actions").innerHTML = user ? (user.role === "admin" ? '<a class="btn btn-small" href="gestion.html">Outil de gestion</a>' : "") + '<button class="btn btn-ghost btn-small" data-logout>Se déconnecter</button>' + (API.mode === "demo" ? '<button class="btn btn-ghost btn-small" data-switch>Changer de profil (démo)</button>' : "") :
+      "Vos avantages, les offres de nos partenaires et de l'association.";
+    $("#espace-actions").innerHTML = user ? (user.role === "admin" ? '<a class="btn btn-small" href="gestion.html">Outil de gestion</a>' : "") + '<button class="btn btn-ghost btn-small" data-logout>Se déconnecter</button>' :
       '<button class="btn" data-open-account="connexion">Se connecter</button><button class="btn btn-ghost" data-open-account="creer">Créer mon compte</button>';
     document.title = (user ? ROLES[user.role] : "Mon espace") + " · Women Business";
   };
@@ -52,7 +52,7 @@
     if (!user) return [];
     if (user.role === "partenaire") return [["fiche", "Ma fiche"], ["annonces", "Infos du bureau"], ["offres", "Mes offres"], ["evenements", "Mes événements"], ["docs", "Kit, bilans, convention"], ["reseau", "Le réseau"], ["achats", "Mes achats et avis"], ["infos", "Mon compte"]];
     if (user.role === "admin") return [["membres", "Adhésions"], ["messages", "Messages reçus"], ["pointage", "Accueil et pointage"], ["partenaires", "Partenaires"], ["participations", "Participations et avis"], ["docs", "Documents"], ["secteurs", "Secteurs"], ["asso", "Offres de l'association"], ["billets", "Billetterie adhérente"], ["reseau", "Vue adhérente"], ["infos", "Mon compte"]];
-    return [["accueil", "Mon adhésion"], ["annonces", "Infos du bureau"], ["reseau", "Offres et partenaires"], ["annuaire", "Annuaire des membres"], ["docs", "Supports et replays"], ["billets", "Mes tarifs événements"], ["achats", "Mes achats et avis"], ["infos", "Ma fiche"]];
+    return [["accueil", "Mon adhésion"], ["annonces", "Infos du bureau"], ["reseau", "Offres et partenaires"], ["annuaire", "Annuaire des membres"], ["docs", "Supports et replays"], ["billets", "Billetterie adhérente"], ["achats", "Mes achats et avis"], ["infos", "Ma fiche"]];
   };
   var afficher = function (id) {
     onglet = id;
@@ -156,21 +156,21 @@
     }, erreur());
   };
 
-  /* Adhérente : tarifs sur les événements à venir */
+  /* Adhérente : liens de billetterie réservés aux adhérentes, pour les événements à venir */
   VUES.billets = function () {
     if (user.role === "admin") return VUES.billetsAdmin();
-    var evts = WB.upcoming().filter(function (e) { return !e.tarifs.gratuit; });
+    var evts = WB.upcoming();
     if (!user.adhesionActive) {
-      contenu.innerHTML = '<div class="locked"><h2>Tarifs réservés aux adhérentes</h2><p>Une fois votre adhésion active, vous retrouverez ici le lien de billetterie au tarif adhérente pour chaque événement.</p></div>';
+      contenu.innerHTML = '<div class="locked"><h2>Réservé aux adhérentes</h2><p>Une fois votre adhésion active, vous retrouverez ici le lien de billetterie réservé aux adhérentes pour chaque événement.</p></div>';
       return;
     }
     API.billetterie().then(function (liens) {
-      contenu.innerHTML = '<div class="tickets">' + evts.map(function (e) {
+      contenu.innerHTML = evts.length ? '<div class="tickets">' + evts.map(function (e) {
         var l = liens[e.id];
-        return '<article class="ticket-line"><div><b>' + esc(e.titre) + "</b><span>" + esc(WB.quand(e)) + '</span></div><div class="ticket-prices"><s>' + e.tarifs.nonAdherente + " €</s> <b>" + e.tarifs.adherente + " €</b></div>" +
+        return '<article class="ticket-line"><div><b>' + esc(e.titre) + "</b><span>" + esc(WB.quand(e)) + "</span></div>" +
           (l ? '<a class="btn btn-small" href="' + esc(l.lien) + '" target="_blank" rel="noopener">Acheter mon billet</a>' + (l.code ? '<small>Code : <code class="code">' + esc(l.code) + "</code></small>" : "") :
             '<span class="small-muted">Billetterie bientôt ouverte</span>') + "</article>";
-      }).join("") + "</div>";
+      }).join("") + "</div>" : vide("Aucun événement à venir pour le moment.");
     }, erreur());
   };
 
@@ -220,7 +220,7 @@
     var pour = d.destinataires === "adherentes" ? "Adhérentes" : d.destinataires === "partenaires" ? "Tous les partenaires" : "Partenaire : " + (d.partenaire_nom || "?");
     return '<article class="doc"><span class="doc-cat">' + esc(CATS[d.categorie] || "Document") + "</span><h3>" + esc(d.titre) + "</h3>" +
       (d.description ? "<p>" + esc(d.description) + "</p>" : "") +
-      '<div class="offer-foot"><a href="' + esc(d.lien) + '" target="_blank" rel="noopener">Ouvrir →</a>' + (admin ? "<span>" + esc(pour) + "</span>" : "") + "</div>" +
+      '<div class="offer-foot">' + (d.fichier ? '<button class="linkish" data-telecharger="' + d.id + '">⤓ Télécharger</button>' : "") + (d.lien ? '<a href="' + esc(d.lien) + '" target="_blank" rel="noopener">Ouvrir →</a>' : "") + (admin ? "<span>" + esc(pour) + "</span>" : "") + "</div>" +
       (admin ? '<div class="offer-admin-bar"><button class="linkish" data-doc-modif="' + d.id + '">Modifier</button><button class="link-danger" data-doc-suppr="' + d.id + '">Supprimer</button></div>' : "") + "</article>";
   };
   VUES.docs = function () {
@@ -243,7 +243,9 @@
       '<label>Type<select name="categorie">' + Object.keys(CATS).map(function (k) { return opt(k, CATS[k], d.categorie); }).join("") + "</select></label></div>" +
       '<label data-doc-partenaire' + (d.destinataires === "partenaire" ? "" : " hidden") + '>Partenaire<select name="partenaire_id">' + partenaires.map(function (p) { return opt(String(p.id), esc(p.nom || "Sans nom"), String(d.partenaire_id)); }).join("") + "</select></label>" +
       '<label>Titre<input name="titre" required maxlength="150" value="' + esc(d.titre || "") + '"></label>' +
-      '<label>Lien (Google Drive, YouTube non répertorié, Dropbox…)<input type="url" name="lien" required placeholder="https://" value="' + esc(d.lien || "") + '"></label>' +
+      '<label>Pièce jointe (PDF, Word, Excel, image… 4 Mo maximum)<input type="file" data-doc-fichier accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.csv,.zip,image/*"></label>' +
+      (d.fichier ? '<p class="small-muted">Pièce jointe actuelle : <b>' + esc(d.fichier.nom) + "</b>. Choisissez un autre fichier pour la remplacer.</p>" : "") +
+      '<label>ou un lien (Google Drive, YouTube non répertorié, Dropbox…)<input type="url" name="lien" placeholder="https://" value="' + esc(d.lien || "") + '"></label>' +
       '<label>Description (facultatif)<textarea name="description" rows="2" maxlength="600">' + esc(d.description || "") + "</textarea></label>" +
       '<p class="small-muted">Pensez à régler le partage du fichier sur « toute personne disposant du lien » : seules les personnes concernées voient ce lien sur le site.</p>' +
       '<div class="form-actions"><button class="btn" type="submit">' + (d.id ? "Enregistrer" : "Partager") + "</button>" + (d.id ? '<button class="btn btn-ghost" type="button" data-doc-annuler>Annuler</button>' : "") + '</div><p class="form-status" role="status"></p></form>';
@@ -281,7 +283,7 @@
           '<fieldset class="secteurs-choix"><legend>Ce que je montre dans l\'annuaire</legend><div class="checks">' +
             CHAMPS_VISIBLES.map(function (c) { return '<label class="check-pill"><input type="checkbox" name="voir_' + c[0] + '"' + (a[c[0]] ? " checked" : "") + "><span>" + c[1] + "</span></label>"; }).join("") + "</div></fieldset>" +
           '<label class="check"><input type="checkbox" name="annuaire"' + (user.annuaire ? " checked" : "") + "> J'accepte de figurer dans l'annuaire des membres, visible par les autres adhérentes, avec uniquement les informations cochées ci-dessus. Je peux retirer ma fiche à tout moment en décochant cette case.</label></fieldset>" : "") +
-        (API.mode === "supabase" ? '<label>Nouveau mot de passe (laisser vide pour le garder)<input type="password" name="mdp" minlength="8" autocomplete="new-password"></label>' : "") +
+        '<label>Nouveau mot de passe (laisser vide pour le garder)<input type="password" name="mdp" minlength="8" autocomplete="new-password"></label>' +
         '<button class="btn" type="submit">Enregistrer</button><p class="form-status" role="status"></p></form>' +
         '<div class="danger-zone"><p>Supprimer mon compte efface définitivement mes informations' + (user.role === "partenaire" ? ", ma fiche, mes offres et mes événements" : "") + '.</p><button class="link-danger" data-delete>Supprimer mon compte</button></div>';
     };
@@ -565,7 +567,7 @@
         membres.map(function (u) {
           return "<tr><td><b>" + esc(u.prenom + " " + u.nom) + "</b>" + (u.entreprise ? "<br><small>" + esc(u.entreprise) + "</small>" : "") + "</td>" +
             '<td><a href="mailto:' + esc(u.email) + '">' + esc(u.email) + "</a>" + (u.telephone ? "<br><small>" + esc(u.telephone) + "</small>" : "") +
-              (u.emailConfirme ? "" : '<br><small class="non-confirme">Adresse non confirmée</small>' + (API.mode === "supabase" ? '<small> : elle doit cliquer sur le lien reçu par e-mail</small>' : ' <button class="linkish small" data-confirmer-email="' + u.id + '">Confirmer</button>')) + "</td><td>" + esc(u.formule || "—") + "</td>" +
+              (u.emailConfirme ? "" : '<br><small class="non-confirme">Adresse non confirmée</small>' + '<small> : elle doit cliquer sur le lien reçu par e-mail</small>') + "</td><td>" + esc(u.formule || "—") + "</td>" +
             "<td>" + (u.annuaire ? "Oui" : '<small>Non</small>') + "</td>" +
             '<td><select data-adhesion="' + u.id + '" aria-label="Adhésion de ' + esc(u.prenom) + '">' +
               [["non", "Non adhérente"], ["demande", "Demande en cours"], ["active", "Active"]].map(function (o) { return '<option value="' + o[0] + '"' + (u.adhesion === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") +
@@ -597,12 +599,12 @@
   VUES.billetsAdmin = function () {
     API.admin().then(function (d) {
       var liens = {}; (d.billetterie || []).forEach(function (l) { liens[l.evenement] = l; });
-      contenu.innerHTML = '<p class="status-line">Le <b>lien public</b> (tarif normal) se renseigne dans le fichier <code>js/events.js</code>. Ici, collez le lien HelloAsso ou AssoConnect du <b>tarif adhérente</b> (ou le code promo) : seules les adhérentes le verront.</p>' +
-        WB.upcoming().filter(function (e) { return !e.tarifs.gratuit; }).map(function (e) {
+      contenu.innerHTML = '<p class="status-line">Le <b>lien d\'inscription public</b> se renseigne dans l\'<a href="gestion.html#agenda">outil de gestion › Agenda</a>. Ici, collez le lien HelloAsso ou AssoConnect <b>réservé aux adhérentes</b> (ou le code promo) : seules les adhérentes le verront.</p>' +
+        WB.upcoming().map(function (e) {
           var l = liens[e.id] || {};
-          return '<form class="card form ticket-admin" data-esp="billet" data-ev="' + e.id + '" novalidate><div><b>' + esc(e.titre) + "</b><span>" + esc(WB.quand(e)) + " · " + e.tarifs.adherente + " € adhérente / " + e.tarifs.nonAdherente + " € public</span>" +
-            '<span class="small-muted">Lien public : ' + (e.billetterie ? "renseigné ✓" : "à renseigner dans events.js") + "</span></div>" +
-            '<label>Lien tarif adhérente<input type="url" name="lien" placeholder="https://www.helloasso.com/…" value="' + esc(l.lien || "") + '"></label>' +
+          return '<form class="card form ticket-admin" data-esp="billet" data-ev="' + e.id + '" novalidate><div><b>' + esc(e.titre) + "</b><span>" + esc(WB.quand(e)) + "</span>" +
+            '<span class="small-muted">Lien public : ' + (e.billetterie ? "renseigné ✓" : "à renseigner dans l\'outil de gestion") + "</span></div>" +
+            '<label>Lien réservé aux adhérentes<input type="url" name="lien" placeholder="https://www.helloasso.com/…" value="' + esc(l.lien || "") + '"></label>' +
             '<label>Code promo (facultatif)<input name="code" value="' + esc(l.code || "") + '"></label>' +
             '<button class="btn btn-small" type="submit">Enregistrer</button><p class="form-status" role="status"></p></form>';
         }).join("");
@@ -628,7 +630,15 @@
       }
       p = API.majProfil(d).then(function (u) { majUser(u); return u.annuaire && user.role === "adherente" ? "Enregistré. Votre fiche est visible dans l'annuaire." : "Informations enregistrées."; });
     }
-    if (type === "doc") p = (f.dataset.id ? API.majDocument(Number(f.dataset.id), d) : API.creerDocument(d)).then(function () { VUES.docsAdmin(); toast(f.dataset.id ? "Document modifié." : "Document partagé."); return null; });
+    if (type === "doc") p = new Promise(function (ok, ko) {
+      var fichier = f.querySelector("[data-doc-fichier]").files[0];
+      if (!fichier) return ok(null);
+      if (fichier.size > 4 * 1024 * 1024) return ko(new Error("Fichier trop lourd (4 Mo maximum) : partagez plutôt un lien Google Drive."));
+      var r = new FileReader();
+      r.onerror = function () { ko(new Error("Fichier illisible.")); };
+      r.onload = function () { ok({ nom: fichier.name, type: fichier.type || "application/octet-stream", data: String(r.result).split(",")[1] || "" }); };
+      r.readAsDataURL(fichier);
+    }).then(function (pj) { if (pj) d.fichier = pj; return f.dataset.id ? API.majDocument(Number(f.dataset.id), d) : API.creerDocument(d); }).then(function () { VUES.docsAdmin(); toast(f.dataset.id ? "Document modifié." : "Document partagé."); return null; });
     if (type === "fiche") p = API.majFiche(d).then(function (u) { majUser(u); VUES.fiche(); toast("Fiche enregistrée."); return null; });
     if (type === "offre") {
       d.active = !!f.querySelector("[name=active]").checked;
@@ -698,12 +708,13 @@
       if (doc) { var z = $(".offers-admin > div", contenu); z.innerHTML = formDoc(doc, contenu._partenaires || []); z.scrollIntoView({ behavior: "smooth", block: "start" }); }
     }
     if (e.target.closest("[data-doc-annuler]")) VUES.docsAdmin();
+    if ((t = e.target.closest("[data-telecharger]"))) API.telechargerDocument(Number(t.dataset.telecharger)).catch(erreur());
     if ((t = e.target.closest("[data-doc-suppr]")) && confirm("Supprimer ce document du site ? (Le fichier lui-même n'est pas supprimé de votre Drive.)")) API.supprimerDocument(Number(t.dataset.docSuppr)).then(function () { VUES.docsAdmin(); toast("Document retiré."); }, erreur());
     if ((t = e.target.closest("[data-offre-suppr]")) && confirm("Supprimer cette offre ?")) API.supprimerOffre(Number(t.dataset.offreSuppr)).then(function () { listeOffres(); toast("Offre supprimée."); }, erreur());
     if ((t = e.target.closest("[data-billet]"))) {
       var evb = WB.findEvent(t.dataset.billetEv), code = t.dataset.billet;
       WB.openModal('<div class="billet"><p class="eyebrow">Mon billet</p><h2 id="modal-title">' + esc(evb ? evb.titre : "Événement") + "</h2>" +
-        (evb ? '<p class="lead">' + esc(WB.quand(evb)) + (WB.horaire(evb) ? " · " + esc(WB.horaire(evb)) : "") + "<br>" + esc(evb.lieu) + "</p>" : "") +
+        (evb ? '<p class="lead">' + esc(WB.quand(evb)) + "</p>" : "") +
         '<div class="billet-qr">' + window.WB_QR.svg(window.WB_QR.lien("billet", code), "QR code de mon billet") + "</div>" +
         '<p class="billet-nom">' + esc(user.prenom + " " + user.nom) + '</p><p class="billet-code">Code : <code>' + esc(code) + "</code></p>" +
         '<p class="small-muted">Présentez ce QR code à l\'accueil : il est scanné pour enregistrer votre présence. Astuce : faites une capture d\'écran pour l\'avoir même sans connexion.</p>' +
@@ -734,7 +745,7 @@
     onglets = definirOnglets();
     if (!user) {
       tabsEl.innerHTML = "";
-      contenu.innerHTML = '<div class="locked"><h2>Connectez-vous</h2><p>Adhérentes : vos tarifs préférentiels et les offres de nos partenaires. Partenaires : votre fiche et vos offres.</p><button class="btn" data-open-account="connexion">Se connecter</button></div>';
+      contenu.innerHTML = '<div class="locked"><h2>Connectez-vous</h2><p>Adhérentes : vos avantages et les offres de nos partenaires. Partenaires : votre fiche et vos offres.</p><button class="btn" data-open-account="connexion">Se connecter</button></div>';
       WB.openAccount("connexion", { apres: function (u) { user = u; demarrer(); } });
       return;
     }
@@ -742,7 +753,7 @@
     afficher(onglets.some(function (o) { return o[0] === voulu; }) ? voulu : onglets[0][0]);
     /* bureau : la base reçoit la dernière version de l'agenda (js/events.js) */
     if (user.role === "admin" && API.syncEvenements) API.syncEvenements((window.WB_EVENTS || []).map(function (e) {
-      return { id: e.id, titre: e.titre, debut: e.debut, fin: e.fin, billetterie: e.billetterie || "", tarifAdherente: e.tarifs && !e.tarifs.gratuit && !e.tarifs.surInvitation ? e.tarifs.adherente : "", gratuit: !!(e.tarifs && (e.tarifs.gratuit || e.tarifs.surInvitation)) };
+      return { id: e.id, titre: e.titre, debut: e.debut, fin: e.fin, billetterie: e.billetterie || "", tarifAdherente: "", gratuit: false };
     })).catch(function (e) { console.warn("Agenda non synchronisé :", e.message); });
     /* retour du lien de confirmation reçu par e-mail */
     var conf = new URLSearchParams(location.search).get("confirmation");

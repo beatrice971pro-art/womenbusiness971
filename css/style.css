@@ -994,3 +994,8 @@ body.sombre .sous-nav a { color: #f6d3dc; }
 .annonce img { width: 180px; height: 130px; object-fit: cover; border-radius: 12px; }
 .annonce h3 { margin: 4px 0 6px; }
 @media (max-width: 640px) { .annonce { grid-template-columns: minmax(0, 1fr); } .annonce img { width: 100%; height: 160px; } }
+
+/* Agenda rangé par année */
+.agenda-annees { display: grid; gap: 40px; }
+.annee-titre { font-size: clamp(1.6rem, 3vw, 2.2rem); margin: 0 0 16px; padding-bottom: 8px; border-bottom: 2px solid var(--line); color: var(--plum); }
+.m-inscription { margin-top: 20px; }

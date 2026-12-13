@@ -103,19 +103,14 @@
     $("#account-btn").classList.toggle("is-on", !!user);
     $("#account-btn").setAttribute("aria-label", user ? "Mon espace" : "Se connecter");
   };
-  var demoBox = function () {
-    if (API.mode !== "demo") return "";
-    return '<div class="demo-box"><p><b>Mode démonstration.</b> Les comptes et les données restent dans ce navigateur. Essayez chaque profil d\'un clic :</p><div class="demo-accounts">' +
-      API.comptesDemo.map(function (c) { return '<button class="chip" type="button" data-demo-login="' + esc(c[0]) + '">' + esc(c[1]) + "</button>"; }).join("") + "</div></div>";
-  };
   var loginHtml = function (tab, intro) {
     tab = tab || "connexion";
     return '<h2 id="modal-title">' + (tab === "connexion" ? "Se connecter" : "Créer mon compte") + "</h2>" +
-      "<p>" + (intro ? esc(intro) : "Adhérentes : vos tarifs préférentiels et les offres de nos partenaires. Partenaires : votre fiche et vos offres.") + "</p>" +
+      "<p>" + (intro ? esc(intro) : "Adhérentes : vos avantages et les offres de nos partenaires. Partenaires : votre fiche et vos offres.") + "</p>" +
       '<div class="tabs" role="tablist"><button role="tab" data-tab="connexion" aria-selected="' + (tab === "connexion") + '">Se connecter</button><button role="tab" data-tab="creer" aria-selected="' + (tab === "creer") + '">Créer mon compte</button></div>' +
       (tab === "connexion" ?
-        '<form class="form" data-account="login" novalidate><label>E-mail<input type="email" name="email" required autocomplete="email"></label><label>Mot de passe<input type="password" name="mdp" ' + (API.mode === "demo" ? "" : "required ") + 'autocomplete="current-password"></label><button class="btn" type="submit">Se connecter</button><p class="form-status" role="status"></p>' +
-          (API.mode === "supabase" ? '<button type="button" class="linkish mdp-oublie" data-mdp-oublie>Mot de passe oublié ?</button>' : "") + "</form>" :
+        '<form class="form" data-account="login" novalidate><label>E-mail<input type="email" name="email" required autocomplete="email"></label><label>Mot de passe<input type="password" name="mdp" required autocomplete="current-password"></label><button class="btn" type="submit">Se connecter</button><p class="form-status" role="status"></p>' +
+          '<button type="button" class="linkish mdp-oublie" data-mdp-oublie>Mot de passe oublié ?</button></form>' :
         '<form class="form" data-account="signup" novalidate>' +
           '<fieldset class="choice"><legend>Je crée un compte</legend>' +
             '<label><input type="radio" name="type" value="adherente" checked><span><b>Adhérente</b><small>ou future adhérente</small></span></label>' +
@@ -123,8 +118,7 @@
           '<div class="row2"><label>Prénom<input name="prenom" required autocomplete="given-name"></label><label>Nom<input name="nom" required autocomplete="family-name"></label></div>' +
           '<label>E-mail<input type="email" name="email" required autocomplete="email"></label><label>Téléphone<input type="tel" name="telephone" autocomplete="tel"></label>' +
           '<label><span data-entreprise-label>Entreprise ou projet</span><input name="entreprise" autocomplete="organization"></label><label>Mot de passe (8 caractères minimum)<input type="password" name="mdp" required minlength="8" autocomplete="new-password"></label>' +
-          '<label class="check"><input type="checkbox" name="rgpd" required> J\'accepte que mes données soient utilisées pour gérer mon compte. Je peux le supprimer à tout moment.</label><button class="btn" type="submit">Créer mon compte</button><p class="form-status" role="status"></p></form>') +
-      demoBox();
+          '<label class="check"><input type="checkbox" name="rgpd" required> J\'accepte que mes données soient utilisées pour gérer mon compte. Je peux le supprimer à tout moment.</label><button class="btn" type="submit">Créer mon compte</button><p class="form-status" role="status"></p></form>');
   };
   /* options.apres : fonction appelée après la connexion (sinon : direction l'espace) */
   var openAccount = function (tab, options) {
@@ -146,8 +140,6 @@
   document.addEventListener("click", function (e) {
     var t = e.target.closest("[data-tab]");
     if (t && t.closest(".account")) { $(".account").innerHTML = loginHtml(t.dataset.tab); return; }
-    var d = e.target.closest("[data-demo-login]");
-    if (d) API.connexion(d.dataset.demoLogin, "").then(function (u) { connecte(u, "Connectée en démonstration : " + u.prenom); });
     var c = e.target.closest("[data-open-account]");
     if (c) { e.preventDefault(); openAccount(c.dataset.openAccount || "connexion"); }
   });
@@ -236,10 +228,10 @@
   var norm = function (s) { return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9' ]/g, " "); };
   var has = function (q, words) { return words.some(function (w) { return new RegExp("(^|\\s)" + w).test(q); }); };
   var link = function (href, txt) { return '<a href="' + href + '">' + txt + "</a>"; };
-  var evLine = function (e) { return "• <b>" + esc(e.titre) + "</b> : " + esc(WB.quand(e)) + (WB.horaire(e) ? ", " + esc(WB.horaire(e)) : ""); };
+  var evLine = function (e) { return "• <b>" + esc(e.titre) + "</b> : " + esc(WB.quand(e)); };
   var evDetail = function (e) {
-    return "<b>" + esc(e.titre) + "</b> (" + esc(e.sousTitre) + ")\n📅 " + esc(WB.quand(e)) + (WB.horaire(e) ? ", " + esc(WB.horaire(e)) : "") +
-      "\n📍 " + esc(e.lieu) + (e.confirme ? "" : " (à confirmer)") + "\n💶 " + esc(WB.tarifTexte(e)) + "\n👥 " + e.places + " places\n" + link("agenda.html#evenement-" + e.id, "Voir le programme et s'inscrire →");
+    return "<b>" + esc(e.titre) + "</b>" + (e.sousTitre ? " (" + esc(e.sousTitre) + ")" : "") + "\n📅 " + esc(WB.quand(e)) +
+      (e.accroche ? "\n" + esc(e.accroche) : "") + "\n" + link("agenda.html#evenement-" + e.id, "Découvrir et s'inscrire →");
   };
   var EV_KEYS = { "vision-board": ["vision", "objectif", "board"], "brain-apero": ["brain", "apero", "afterwork", "leadership", "ti koze"], "mompreneur": ["mom", "maman", "mere", "famille", "enfant"],
     "conference": ["conference", "conf"], "ia": ["ia", "intelligence", "chatgpt", "numerique", "digital"], "octobre-rose": ["rose", "octobre", "bien etre", "cancer", "massage"],
@@ -252,18 +244,18 @@
     for (var id in EV_KEYS) { if (has(q, EV_KEYS[id])) { var ev = WB.findEvent(id); if (ev) return evDetail(ev); } }
     if (has(q, ["prochain", "evenement", "agenda", "quand", "date", "atelier", "programme", "calendrier"])) {
       var up = WB.upcoming().slice(0, 3);
-      return up.length ? "Voici nos prochains rendez-vous :\n" + up.map(evLine).join("\n") + "\n" + link("agenda.html", "Tout l'agenda 2027 →") : "Le programme de la prochaine saison arrive bientôt !";
+      return up.length ? "Voici nos prochains rendez-vous :\n" + up.map(evLine).join("\n") + "\n" + link("agenda.html", "Tout l'agenda →") : "Le programme de la prochaine saison arrive bientôt !";
     }
     if (has(q, ["adher", "membre", "cotisation", "rejoindre", "inscri"])) {
-      return "Adhérer, c'est profiter du tarif réduit sur tous nos événements et du réseau d'entraide 💜\n" + C.formules.map(function (f) { return "• <b>" + esc(f.nom) + "</b> : " + esc(f.prix + " " + f.periode); }).join("\n") + "\n" + link("adherer.html", "Je deviens membre →");
+      return "Adhérer, c'est rejoindre le réseau d'entraide de Women Business 💜\n" + C.formules.map(function (f) { return "• <b>" + esc(f.nom) + "</b>" + (f.prix ? " : " + esc(f.prix + " " + f.periode) : " : " + esc(f.pour)); }).join("\n") + "\n" + link("adherer.html", "Je deviens membre →");
     }
     if (has(q, ["partenai", "sponsor", "soutenir", "mecen", "don "])) {
       return "Merci de vouloir nous soutenir ! Nos formules partenaire :\n" + C.sponsoring.map(function (t) { return "• <b>" + esc(t.niveau) + "</b> : " + esc(t.prix); }).join("\n") + "\n" + link("partenaires.html#demande", "Recevoir le dossier de sponsoring →");
     }
     if (has(q, ["tarif", "prix", "combien", "cout", "payer", "gratuit", "cher"])) {
-      return "Chaque événement a un tarif réduit pour les adhérentes (de 15 à 75 €). L'atelier handicap est gratuit, et des places solidaires sont réservées à chaque atelier.\nDites-moi quel événement vous intéresse, ou " + link("agenda.html", "consultez l'agenda") + ".";
+      return "Les informations pratiques de chaque événement sont communiquées à l'inscription. Dites-moi quel événement vous intéresse, " + link("agenda.html", "consultez l'agenda") + " ou " + link("contact.html", "écrivez-nous") + ".";
     }
-    if (has(q, ["solidaire", "moyens", "aide", "difficult"])) return "Chaque atelier réserve des <b>places solidaires gratuites</b> pour des femmes orientées par nos partenaires. " + link("contact.html", "Écrivez-nous") + " en toute discrétion.";
+    if (has(q, ["solidaire", "moyens", "aide", "difficult"])) return link("contact.html", "Écrivez-nous") + " en toute discrétion : nous chercherons une solution ensemble.";
     if (has(q, ["qui ", "association", "presiden", "fondat", "johana", "histoire", "mission", "vous etes"])) {
       return "Women Business est une association loi 1901 fondée le " + esc(C.fondation) + " à Baie-Mahault par <b>Johana Alvarade-Mozar</b>, entrepreneuse et fondatrice de HAIRLY.\nNotre mission : inspirer et former les femmes dans leur parcours entrepreneurial. Plus de 300 femmes impactées depuis 2024 !\n" + link("association.html", "Découvrir l'association →");
     }

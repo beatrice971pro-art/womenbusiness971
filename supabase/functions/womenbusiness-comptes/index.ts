@@ -3,6 +3,7 @@
 // Actions (POST, avec la connexion de la personne du bureau) :
 //   { action: "creer", email, prenom, nom, telephone, entreprise, role, superAdmin, mdp }
 //   { action: "mdp", uid, mdp }
+//   { action: "supprimer", uid }   (supprime aussi l'identifiant de connexion s'il ne sert à aucun autre site du projet)
 //
 // Les droits sont vérifiés dans la base par womenbusiness.gestion_compte() (voir supabase.sql) :
 //  · une administratrice crée et gère les adhérentes et les partenaires ;
@@ -75,6 +76,16 @@ Deno.serve(async (req) => {
       }
       await regle(moi.id, "creer", { ...d, uid });
       return reponse({ ok: true, id: uid, existant });
+    }
+    if (p.action === "supprimer") {
+      // la base vérifie les droits, efface la fiche et dit si l'identifiant sert encore à un autre site du projet
+      const r = await regle(moi.id, "supprimer", { uid: p.uid });
+      let identifiantSupprime = false;
+      if (r && r.identifiantLibre) {
+        await appeler("/auth/v1/admin/users/" + encodeURIComponent(String(p.uid)), { method: "DELETE" });
+        identifiantSupprime = true;
+      }
+      return reponse({ ok: true, identifiantSupprime });
     }
     return reponse({ erreur: "Action inconnue." }, 400);
   } catch (e) {
