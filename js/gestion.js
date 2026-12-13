@@ -72,6 +72,7 @@
     ["accueil", "Tableau de bord", "◎"],
     ["publications", "Publications", "✎"],
     ["agenda", "Agenda", "◆"],
+    ["adherentes", "Adhérentes", "❀"],
     ["comptes", "Utilisatrices et profils", "☺"],
     ["docs", "Mise à disposition", "⇩"],
     ["courriers", "Courriers et documents types", "✉"],
@@ -116,8 +117,8 @@
       var tuile = function (n, t, lien, alerte) { return '<a class="g-tuile' + (alerte && n ? " alerte" : "") + '" href="' + lien + '"' + (lien.charAt(0) === "#" ? ' data-aller="' + lien.slice(1) + '"' : "") + "><b>" + n + "</b><span>" + t + "</span></a>"; };
       main.innerHTML = '<div class="g-titre"><h1>Bonjour ' + esc(moi.prenom || "") + '</h1><p>Voici l\'essentiel du jour pour Women Business.</p></div>' +
         '<div class="g-tuiles">' +
-          tuile(actives, "adhérente" + (actives > 1 ? "s" : "") + " à jour", "#comptes") +
-          tuile(aValider, "adhésion" + (aValider > 1 ? "s" : "") + " à valider", "espace.html#membres", true) +
+          tuile(actives, "adhérente" + (actives > 1 ? "s" : "") + " à jour", "#adherentes") +
+          tuile(aValider, "adhésion" + (aValider > 1 ? "s" : "") + " à valider", "#adherentes", true) +
           tuile(partAttente + evAttente, "fiche" + (partAttente + evAttente > 1 ? "s" : "") + " ou événement" + (partAttente + evAttente > 1 ? "s" : "") + " de partenaire à valider", "espace.html#partenaires", true) +
           tuile(messages, "message" + (messages > 1 ? "s" : "") + " à traiter", "espace.html#messages", true) +
           tuile(enLigne, "publication" + (enLigne > 1 ? "s" : "") + " en ligne", "#publications") +
@@ -277,9 +278,9 @@
         var e = x.e, d = new Date(e.debut + ":00");
         return '<article class="g-ev' + (x.publie ? "" : " masque") + '"><div class="g-ev-date"><b>' + (e.datePrecise === false ? "?" : d.getDate()) + "</b><span>" + d.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }) + "</span></div>" +
           '<div class="g-ev-corps"><p class="g-meta">' + esc(e.type || "") + (CAT_EV[e.categorie] ? " · " + CAT_EV[e.categorie] : "") +
-            (x.publie ? "" : ' <span class="badge past">masqué</span>') + (e.confirme ? "" : ' <span class="badge">à confirmer</span>') + (e.complet ? ' <span class="badge full">complet</span>' : "") +
+            (x.publie ? "" : ' <span class="badge past">masqué</span>') +
             (x.gere ? "" : ' <span class="g-public" title="Pas encore modifié dans l\'outil : vient du fichier js/events.js">fichier d\'origine</span>') + "</p>" +
-          "<h3>" + esc(e.titre) + "</h3><p>" + esc(e.datePrecise === false ? (e.dateTexte || "Date à préciser") : jourFr(e.debut.slice(0, 10), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + " · " + e.debut.slice(11).replace(":", " h ")) + (e.lieu ? " · " + esc(e.lieu) : "") + "</p>" +
+          "<h3>" + esc(e.titre) + "</h3><p>" + esc(e.datePrecise === false ? (e.dateTexte || "Date à préciser") : jourFr(e.debut.slice(0, 10), { weekday: "long", day: "numeric", month: "long", year: "numeric" })) + "</p>" + (e.sousTitre ? '<p class="small-muted">' + esc(e.sousTitre) + "</p>" : "") +
           '<div class="g-actions"><button class="btn btn-small" data-modifier="' + esc(e.id) + '">Modifier</button><button class="btn btn-ghost btn-small" data-dupliquer="' + esc(e.id) + '">Dupliquer</button>' +
           (x.publie ? '<a class="btn btn-ghost btn-small" href="agenda.html#evenement-' + esc(e.id) + '" target="_blank" rel="noopener">Voir</a><button class="btn btn-ghost btn-small g-danger" data-masquer="' + esc(e.id) + '">Masquer</button>' : '<button class="btn btn-ghost btn-small" data-retablir="' + esc(e.id) + '">Remettre en ligne</button>') + "</div></div></article>";
       }).join("") + "</div>" : vide(filtre === "masques" ? "Aucun événement masqué." : "Aucun événement ici. Créez-en un avec « Nouvel événement ».");
@@ -302,52 +303,27 @@
       if ((t = ev.target.closest("[data-retablir]"))) enregistrer(trouver(t.dataset.retablir).e, true, "Événement remis en ligne");
     });
     $("#ag-nouveau").addEventListener("click", function () {
-      ouvrir({ type: "Atelier", categorie: "formation", titre: "", sousTitre: "", debut: "", fin: "", lieu: "", confirme: false, complet: false, places: 20, billetterie: "",
-        tarifs: { adherente: 15, nonAdherente: 25, inclus: "" }, intervenantes: "", accroche: "", deroule: [], offert: "" }, true);
+      ouvrir({ type: "Atelier", categorie: "formation", titre: "", sousTitre: "", debut: "", fin: "", accroche: "", billetterie: "" }, true);
     });
     var ouvrir = function (e, nouveau) {
       courant = { e: e, nouveau: nouveau };
-      var t = e.tarifs || {}, modeTarif = t.surInvitation ? "invitation" : t.gratuit ? "gratuit" : "payant";
-      var modeH = typeof e.horaires === "string" ? "texte" : e.horaires === false ? "aucun" : "auto";
-      var fin = e.fin && e.fin !== e.debut ? e.fin : "";
+      var jour = function (v) { return v ? v.slice(0, 10) : ""; };
       $("#ag-editeur").innerHTML = '<section class="g-carte"><div class="g-entete"><h2>' + (nouveau ? "Nouvel événement" : "Modifier l'événement") + '</h2><button class="linkish" id="ag-fermer">Fermer</button></div>' +
+        '<p class="g-aide">Le site affiche seulement la date, le thème et la description de l\'événement.</p>' +
         '<form class="form g-form" id="ag-form" novalidate>' +
-        '<fieldset class="g-champs"><legend>L\'essentiel</legend>' +
           '<label>Titre *<input name="titre" required maxlength="120" value="' + esc(e.titre) + '"></label>' +
-          '<label>Sous-titre<input name="sousTitre" maxlength="160" value="' + esc(e.sousTitre || "") + '" placeholder="ex : Poser sa vision et ses objectifs de l\'année"></label>' +
-          '<div class="g-ligne"><label>Type<input name="type" list="ag-types" value="' + esc(e.type || "") + '"><datalist id="ag-types">' + TYPES_EV.map(function (x) { return '<option value="' + x + '">'; }).join("") + "</datalist></label>" +
+          '<label>Thème<input name="sousTitre" maxlength="160" value="' + esc(e.sousTitre || "") + '" placeholder="ex : « Née pour impacter »"></label>' +
+          '<div class="g-ligne"><label>Date *<input type="date" name="debut" value="' + esc(jour(e.debut)) + '" required></label><label>Jusqu\'au (si plusieurs jours)<input type="date" name="fin" value="' + esc(jour(e.fin) !== jour(e.debut) ? jour(e.fin) : "") + '"></label></div>' +
+          '<label class="g-coche"><input type="checkbox" name="imprecise"' + (e.datePrecise === false ? " checked" : "") + '><span>Le jour exact n\'est pas encore fixé (le site affiche le mois et le texte ci-dessous)</span></label>' +
+          '<label data-si="imprecise">Texte affiché à la place du jour<input name="dateTexte" value="' + esc(e.dateTexte || "Date à préciser") + '"></label>' +
+          '<label>Description<textarea name="accroche" rows="4" maxlength="1200">' + esc(e.accroche || "") + "</textarea></label>" +
+          '<div class="g-ligne"><label>Type (facultatif)<input name="type" list="ag-types" value="' + esc(e.type || "") + '"><datalist id="ag-types">' + TYPES_EV.map(function (x) { return '<option value="' + x + '">'; }).join("") + "</datalist></label>" +
           '<label>Rubrique de l\'agenda<select name="categorie">' + Object.keys(CAT_EV).map(function (k) { return '<option value="' + k + '"' + (k === e.categorie ? " selected" : "") + ">" + CAT_EV[k] + "</option>"; }).join("") + "</select></label></div>" +
-        "</fieldset>" +
-        '<fieldset class="g-champs"><legend>Date et lieu</legend>' +
-          '<div class="g-ligne"><label>Début *<input type="datetime-local" name="debut" value="' + esc(e.debut || "") + '" required></label><label>Fin<input type="datetime-local" name="fin" value="' + esc(fin) + '"></label></div>' +
-          '<label class="g-coche"><input type="checkbox" name="imprecise"' + (e.datePrecise === false ? " checked" : "") + '><span>La date exacte n\'est pas encore fixée (le site affiche le mois et le texte ci-dessous)</span></label>' +
-          '<label data-si="imprecise">Texte affiché à la place de la date<input name="dateTexte" value="' + esc(e.dateTexte || "Date à préciser") + '"></label>' +
-          '<div class="g-ligne"><label>Horaire affiché<select name="modeH"><option value="auto">Calculé (ex : 9 h à 13 h)</option><option value="texte">Texte libre</option><option value="aucun">Ne pas afficher d\'heure</option></select></label>' +
-          '<label data-si="horaireTexte">Texte de l\'horaire<input name="horairesTexte" value="' + esc(typeof e.horaires === "string" ? e.horaires : "") + '" placeholder="ex : 19 h à 23 h"></label></div>' +
-          '<div class="g-ligne"><label>Lieu<input name="lieu" value="' + esc(e.lieu || "") + '" placeholder="ex : Espace régional, Basse-Terre"></label><label>Places (0 = sans limite affichée)<input type="number" name="places" min="0" max="5000" value="' + esc(e.places == null ? "" : e.places) + '"></label></div>' +
-          '<label class="g-coche"><input type="checkbox" name="confirme"' + (e.confirme ? " checked" : "") + '><span><b>Confirmé</b> : lieu et intervenantes validés (sinon le site affiche « à confirmer » et ne montre pas les intervenantes)</span></label>' +
-          '<label class="g-coche"><input type="checkbox" name="complet"' + (e.complet ? " checked" : "") + '><span><b>Complet</b> : fermer les inscriptions</span></label>' +
-        "</fieldset>" +
-        '<fieldset class="g-champs"><legend>Tarif et billetterie</legend>' +
-          '<div class="g-ligne"><label>Tarif<select name="modeTarif"><option value="payant">Payant</option><option value="gratuit">Gratuit</option><option value="invitation">Sur invitation</option></select></label>' +
-          '<label data-si="payant">Adhérentes (€)<input type="number" name="adherente" min="0" step="0.5" value="' + esc(t.adherente == null ? "" : t.adherente) + '"></label>' +
-          '<label data-si="payant">Non-adhérentes (€)<input type="number" name="nonAdherente" min="0" step="0.5" value="' + esc(t.nonAdherente == null ? "" : t.nonAdherente) + '"></label></div>' +
-          '<label>Ce qui est compris<input name="inclus" value="' + esc(t.inclus || "") + '" placeholder="ex : matériel et collation compris"></label>' +
-          '<label>Lien de billetterie HelloAsso (tarif normal, public)<input type="url" name="billetterie" value="' + esc(e.billetterie || "") + '" placeholder="https://www.helloasso.com/…"><small>Vide : le site propose une pré-inscription.</small></label>' +
-        "</fieldset>" +
-        '<fieldset class="g-champs"><legend>Présentation</legend>' +
-          '<label>Intervenantes<input name="intervenantes" value="' + esc(e.intervenantes || "") + '" placeholder="ex : Avec Rosy Daily"></label>' +
-          '<label>Accroche<textarea name="accroche" rows="3">' + esc(e.accroche || "") + "</textarea></label>" +
-          '<label>Déroulé (une ligne par étape : heure | ce qui se passe)<textarea name="deroule" rows="5" placeholder="14 h | Accueil et café&#10;14 h 30 | Atelier">' + esc((e.deroule || []).map(function (x) { return x[0] + " | " + x[1]; }).join("\n")) + "</textarea></label>" +
-          '<div class="g-ligne"><label>Vous repartez avec<input name="offert" value="' + esc(e.offert || "") + '"></label><label>Dress code<input name="dressCode" value="' + esc(e.dressCode || "") + '"></label></div>' +
-        "</fieldset>" +
-        '<div class="g-actions"><button class="btn" type="submit" id="ag-ok">' + (nouveau ? "Créer et publier" : "Enregistrer") + '</button><button class="btn btn-ghost" type="button" id="ag-annuler">Annuler</button></div><p class="form-status" role="status"></p></form></section>';
+          '<label>Lien d\'inscription (HelloAsso…, facultatif)<input type="url" name="billetterie" value="' + esc(e.billetterie || "") + '" placeholder="https://www.helloasso.com/…"><small>Vide : le site propose un formulaire « Je souhaite participer ».</small></label>' +
+          '<div class="g-actions"><button class="btn" type="submit" id="ag-ok">' + (nouveau ? "Créer et publier" : "Enregistrer") + '</button><button class="btn btn-ghost" type="button" id="ag-annuler">Annuler</button></div><p class="form-status" role="status"></p></form></section>';
       var f = $("#ag-form");
-      f.modeH.value = modeH; f.modeTarif.value = modeTarif;
       var montrer = function () {
         $$("[data-si=imprecise]", f).forEach(function (x) { x.hidden = !f.imprecise.checked; });
-        $$("[data-si=horaireTexte]", f).forEach(function (x) { x.hidden = f.modeH.value !== "texte"; });
-        $$("[data-si=payant]", f).forEach(function (x) { x.hidden = f.modeTarif.value !== "payant"; });
       };
       f.addEventListener("change", montrer); montrer();
       var fermer = function () { $("#ag-editeur").innerHTML = ""; courant = null; };
@@ -357,20 +333,15 @@
         var d = champs(f), st = $(".form-status", f);
         var err = function (m) { st.className = "form-status err"; st.textContent = m; };
         if (!d.titre) return err("Donnez un titre à l'événement.");
-        if (!d.debut) return err("Indiquez la date et l'heure de début.");
-        if (d.fin && d.fin < d.debut) return err("La fin doit être après le début.");
-        var x = JSON.parse(JSON.stringify(courant.e));
-        x.id = courant.nouveau ? idLibre(slug(d.titre) + "-" + d.debut.slice(0, 4)) : courant.e.id;
-        delete x.gere; delete x.start; delete x.end;
-        ["titre", "sousTitre", "type", "categorie", "lieu", "billetterie", "intervenantes", "accroche", "offert", "dressCode"].forEach(function (k) { x[k] = d[k]; });
-        if (!x.dressCode) delete x.dressCode;
-        x.debut = d.debut; x.fin = d.fin || d.debut;
-        x.places = Math.max(0, parseInt(d.places, 10) || 0); x.confirme = d.confirme; x.complet = d.complet;
-        if (d.imprecise) { x.datePrecise = false; x.dateTexte = d.dateTexte || "Date à préciser"; } else { delete x.datePrecise; delete x.dateTexte; }
-        if (d.modeH === "texte") x.horaires = d.horairesTexte; else if (d.modeH === "aucun") x.horaires = false; else delete x.horaires;
-        x.tarifs = d.modeTarif === "gratuit" ? { gratuit: true, inclus: d.inclus } : d.modeTarif === "invitation" ? { surInvitation: true, inclus: d.inclus } :
-          { adherente: Number(d.adherente) || 0, nonAdherente: Number(d.nonAdherente) || 0, inclus: d.inclus };
-        x.deroule = d.deroule.split("\n").map(function (l) { var p = l.split("|"); return p.length > 1 ? [p[0].trim(), p.slice(1).join("|").trim()] : ["", l.trim()]; }).filter(function (p) { return p[1]; });
+        if (!d.debut) return err("Indiquez la date de l'événement.");
+        if (d.fin && d.fin < d.debut) return err("La date de fin doit être après le début.");
+        /* l'heure déjà connue est gardée (elle sert à « Ajouter à mon agenda ») */
+        var heure = function (v, def) { return v && v.length > 10 ? v.slice(10) : def; };
+        var x = { id: courant.nouveau ? idLibre(slug(d.titre) + "-" + d.debut.slice(0, 4)) : courant.e.id,
+          titre: d.titre, sousTitre: d.sousTitre, type: d.type, categorie: d.categorie, accroche: d.accroche, billetterie: d.billetterie,
+          debut: d.debut + heure(courant.e.debut, "T09:00"), fin: (d.fin || d.debut) + heure(courant.e.fin, d.fin ? "T18:00" : "T12:00") };
+        if (x.fin < x.debut) x.fin = x.debut;
+        if (d.imprecise) { x.datePrecise = false; x.dateTexte = d.dateTexte || "Date à préciser"; }
         occupe($("#ag-ok"), true);
         API.adminEvenement(x, true).then(function () {
           toast(courant.nouveau ? "Événement créé et publié" : "Événement enregistré : le site est à jour"); fermer();
@@ -382,6 +353,147 @@
       $("#ag-editeur").scrollIntoView({ behavior: "smooth", block: "start" });
     };
     charger();
+  };
+
+  /* =========================================================
+     FICHE D'UNE PERSONNE (voir, modifier, supprimer) — utilisée par « Utilisatrices » et « Adhérentes »
+     ========================================================= */
+  var etatAdhesion = function (u) {
+    if (u.role === "admin") return ["bureau", ""];
+    if (u.adhesion === "active") return u.adhesionFin && u.adhesionFin >= aujourdhui() ? ["à jour", "ok"] : ["terminée", "past"];
+    if (u.adhesion === "demande") return ["à valider", ""];
+    return ["non adhérente", "past"];
+  };
+  var ouvrirFiche = function (zone, u, apres) {
+    var soi = String(u.id) === String(moi.id), gerable = peutGerer(u);
+    var ro = gerable ? "" : " disabled";
+    var champ = function (nom, label, val, type, extra) {
+      return "<label>" + label + '<input name="' + nom + '"' + (type ? ' type="' + type + '"' : "") + ' value="' + esc(val || "") + '"' + (extra || "") + ro + "></label>";
+    };
+    var formules = ((window.WB_CONFIG || {}).formules || []).map(function (f) { return f.nom; });
+    if (u.formule && formules.indexOf(u.formule) < 0) formules.push(u.formule);
+    var e = etatAdhesion(u);
+    zone.innerHTML = '<section class="g-carte g-fiche" id="g-fiche" tabindex="-1"><div class="g-entete"><h2>' + esc(nomDe(u)) + (soi ? ' <span class="g-public">vous</span>' : "") + "</h2>" +
+        '<button class="linkish" data-fiche-fermer>Fermer</button></div>' +
+      '<dl class="g-infos">' +
+        "<div><dt>Profil</dt><dd>" + PROFILS[profilDe(u)] + "</dd></div>" +
+        '<div><dt>E-mail</dt><dd><a href="mailto:' + esc(u.email) + '">' + esc(u.email) + "</a>" + (u.emailConfirme === false ? ' <small class="g-attention">(pas encore confirmé)</small>' : "") + "</dd></div>" +
+        (u.role !== "admin" ? '<div><dt>Adhésion</dt><dd><span class="badge ' + e[1] + '">' + e[0] + "</span>" + (u.adhesionDebut ? " du " + esc(jourFr(u.adhesionDebut)) : "") + (u.adhesionFin ? " au " + esc(jourFr(u.adhesionFin)) : "") + "</dd></div>" : "") +
+        "<div><dt>Compte créé</dt><dd>" + (u.creeLe ? esc(jourFr(String(u.creeLe).slice(0, 10))) : "—") + "</dd></div>" +
+        "<div><dt>Dernière connexion</dt><dd>" + (u.derniereConnexion ? esc(heureFr(u.derniereConnexion)) : "jamais") + "</dd></div>" +
+        (u.role === "adherente" ? "<div><dt>Annuaire des membres</dt><dd>" + (u.annuaire ? "oui, elle y figure" : "non") + "</dd></div>" : "") +
+      "</dl>" +
+      (gerable ? "" : '<p class="g-aide">Ce compte du bureau est géré par la super administratrice : vous pouvez le consulter, pas le modifier.</p>') +
+      '<form class="form g-form" id="fiche-form" novalidate><h3>Informations</h3><div class="g-ligne">' +
+        champ("prenom", "Prénom *", u.prenom, "", ' maxlength="80"') + champ("nom", "Nom", u.nom, "", ' maxlength="80"') + champ("telephone", "Téléphone", u.telephone, "tel", ' maxlength="30"') + "</div>" +
+        '<div class="g-ligne">' + champ("entreprise", "Entreprise ou projet", u.entreprise, "", ' maxlength="120"') + champ("activite", "Activité", u.activite, "", ' maxlength="120"') + champ("ville", "Ville", u.ville, "", ' maxlength="80"') + "</div>" +
+        '<div class="g-ligne">' + champ("site", "Site internet", u.site, "url", ' placeholder="https://"') + champ("instagram", "Instagram", u.instagram, "url", ' placeholder="https://www.instagram.com/…"') +
+          (u.role === "adherente" ? '<label>Formule<select name="formule"' + ro + '><option value="">—</option>' + formules.map(function (f) { return '<option' + (f === u.formule ? " selected" : "") + ">" + esc(f) + "</option>"; }).join("") + "</select></label>" : "") + "</div>" +
+        '<label>Présentation<textarea name="presentation" rows="3" maxlength="1500"' + ro + ">" + esc(u.presentation || "") + "</textarea></label>" +
+        (gerable ? '<div class="g-actions"><button class="btn" type="submit" id="fiche-ok">Enregistrer</button></div><p class="form-status" role="status"></p>' : "") + "</form>" +
+      (gerable && u.role === "adherente" ? '<form class="form g-form" id="fiche-adh" novalidate><h3>Adhésion</h3><div class="g-ligne">' +
+          '<label>Statut<select name="adhesion"><option value="non">Non adhérente</option><option value="demande">Demande à valider</option><option value="active">Adhésion validée</option></select></label>' +
+          '<label>Début<input type="date" name="adhesionDebut" value="' + esc(u.adhesionDebut || "") + '"></label><label>Fin<input type="date" name="adhesionFin" value="' + esc(u.adhesionFin || "") + '"></label></div>' +
+          '<p class="small-muted">Une adhésion validée dure un an à partir du début (la fin se calcule toute seule si vous la laissez vide).</p>' +
+          '<div class="g-actions"><button class="btn btn-ghost" type="submit">Enregistrer l\'adhésion</button></div><p class="form-status" role="status"></p></form>' : "") +
+      (gerable && !soi ? '<div class="g-actions g-fiche-bas"><button class="btn btn-ghost btn-small" data-fiche-mdp>Nouveau mot de passe</button><button class="btn btn-ghost btn-small g-danger" data-fiche-suppr>Supprimer le compte</button></div>' : "") +
+      "</section>";
+    var sec = $("#g-fiche", zone);
+    var adh = $("#fiche-adh", zone); if (adh) adh.adhesion.value = u.adhesion || "non";
+    var fermer = function () { zone.innerHTML = ""; };
+    var statut = function (f, ok, m) { var st = $(".form-status", f); st.className = "form-status " + (ok ? "ok" : "err"); st.textContent = m; };
+    sec.addEventListener("click", function (ev) {
+      if (ev.target.closest("[data-fiche-fermer]")) fermer();
+      if (ev.target.closest("[data-fiche-mdp]")) {
+        var mdp = prompt("Nouveau mot de passe pour " + nomDe(u) + " (8 caractères minimum).\nCommuniquez-le-lui : elle pourra le changer dans Mon espace.");
+        if (mdp == null) return;
+        if (mdp.length < 8) { toast("8 caractères minimum.", true); return; }
+        API.mdpCompte(idCompte(u.id), mdp).then(function () { toast("Mot de passe changé pour " + nomDe(u)); }, echec);
+      }
+      if (ev.target.closest("[data-fiche-suppr]")) {
+        if (!confirm("Supprimer définitivement le compte de " + nomDe(u) + " (" + u.email + ") ?\n\nSa fiche, son adhésion" + (u.role === "partenaire" ? ", sa fiche partenaire et ses offres" : "") + " et ses avis sont effacés. Ses achats restent dans l'historique de l'association.\nCette action ne peut pas être annulée.")) return;
+        API.supprimerCompte(idCompte(u.id)).then(function (r) {
+          toast(r && r.identifiantSupprime ? "Compte supprimé" : "Compte supprimé du site (son identifiant de connexion sert encore à un autre site du projet)");
+          fermer(); if (apres) apres();
+        }, echec);
+      }
+    });
+    if (gerable) $("#fiche-form", zone).addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var d = champs(this), f = this;
+      if (!d.prenom) return statut(f, false, "Indiquez le prénom.");
+      if (u.role !== "adherente") d.formule = u.formule || "";
+      occupe($("#fiche-ok"), true);
+      API.adminMajMembre(idCompte(u.id), d).then(function () { statut(f, true, "Fiche enregistrée."); toast("Fiche de " + d.prenom + " enregistrée"); if (apres) apres(true); },
+        function (er) { statut(f, false, er.message); }).then(function () { occupe($("#fiche-ok"), false); });
+    });
+    if (adh) adh.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var d = champs(this), f = this, x = { adhesion: d.adhesion };
+      if (d.adhesionDebut) x.adhesionDebut = d.adhesionDebut;
+      if (d.adhesionFin) x.adhesionFin = d.adhesionFin;
+      API.adminUtilisateur(idCompte(u.id), x).then(function () { statut(f, true, "Adhésion enregistrée."); toast("Adhésion enregistrée"); if (apres) apres(true); },
+        function (er) { statut(f, false, er.message); });
+    });
+    sec.scrollIntoView({ behavior: "smooth", block: "start" }); sec.focus({ preventScroll: true });
+  };
+
+  /* =========================================================
+     ADHÉRENTES
+     ========================================================= */
+  VUES.adherentes = function () {
+    var filtre = "jour", recherche = "", liste = [];
+    main.innerHTML = '<div class="g-titre"><h1>Adhérentes</h1><p>La liste des adhérentes et de leur adhésion. Cliquez sur un nom pour voir sa fiche, la modifier, valider son adhésion ou supprimer son compte.</p></div>' +
+      '<div id="adh-fiche"></div>' +
+      '<section class="g-carte"><div class="g-entete"><h2 id="adh-total">Adhérentes</h2><div class="g-actions"><input type="search" id="adh-recherche" placeholder="Rechercher un nom, un e-mail, une entreprise…" aria-label="Rechercher"><button class="btn btn-ghost btn-small" id="adh-export">⤓ Exporter (Excel)</button></div></div>' +
+        '<div class="g-filtres" id="adh-filtres">' + [["jour", "À jour"], ["valider", "À valider"], ["terminee", "Terminées"], ["non", "Sans adhésion"], ["toutes", "Toutes"]].map(function (x) { return '<button class="chip' + (x[0] === filtre ? " is-active" : "") + '" data-filtre="' + x[0] + '">' + x[1] + ' <span data-nb="' + x[0] + '"></span></button>'; }).join("") + "</div>" +
+        '<div id="adh-liste"><p class="small-muted">Chargement…</p></div></section>';
+    var cle = function (u) { var e = etatAdhesion(u)[0]; return e === "à jour" ? "jour" : e === "à valider" ? "valider" : e === "terminée" ? "terminee" : "non"; };
+    var visibles = function () {
+      var q = recherche.toLowerCase();
+      return liste.filter(function (u) { return (filtre === "toutes" || cle(u) === filtre) && (!q || (nomDe(u) + " " + u.email + " " + (u.entreprise || "") + " " + (u.ville || "")).toLowerCase().indexOf(q) > -1); });
+    };
+    var dessiner = function () {
+      ["jour", "valider", "terminee", "non", "toutes"].forEach(function (k) { var n = k === "toutes" ? liste.length : liste.filter(function (u) { return cle(u) === k; }).length; var el = $('[data-nb="' + k + '"]'); if (el) el.textContent = "(" + n + ")"; });
+      var l = visibles();
+      $("#adh-total").textContent = l.length + " adhérente" + (l.length > 1 ? "s" : "");
+      $("#adh-liste").innerHTML = l.length ? '<div class="g-table-defile"><table class="g-table"><thead><tr><th>Nom</th><th>Contact</th><th>Entreprise</th><th>Adhésion</th><th><span class="sr-only">Fiche</span></th></tr></thead><tbody>' + l.map(function (u) {
+        var e = etatAdhesion(u);
+        return '<tr data-id="' + esc(u.id) + '"><td><button class="linkish g-nom" data-fiche><b>' + esc(nomDe(u)) + "</b></button>" + (u.ville ? "<br><small>" + esc(u.ville) + "</small>" : "") + "</td>" +
+          '<td><a href="mailto:' + esc(u.email) + '">' + esc(u.email) + "</a>" + (u.telephone ? '<br><a href="tel:' + esc(u.telephone.replace(/\s/g, "")) + '">' + esc(u.telephone) + "</a>" : "") + "</td>" +
+          "<td>" + esc(u.entreprise || "—") + (u.activite ? "<br><small>" + esc(u.activite) + "</small>" : "") + "</td>" +
+          '<td><span class="badge ' + e[1] + '">' + e[0] + "</span>" + (u.adhesionFin && u.adhesion === "active" ? "<br><small>jusqu'au " + esc(jourFr(u.adhesionFin)) + "</small>" : "") + (u.formule ? "<br><small>" + esc(u.formule) + "</small>" : "") + "</td>" +
+          '<td><button class="btn btn-ghost btn-small" data-fiche>Voir la fiche</button></td></tr>';
+      }).join("") + "</tbody></table></div>" : vide("Aucune adhérente ici.");
+    };
+    var charger = function (forcer) {
+      return donneesAdmin(forcer).then(function (d) {
+        liste = (d.utilisateurs || []).filter(function (u) { return u.role === "adherente"; }).sort(function (a, b) { return nomDe(a).localeCompare(nomDe(b), "fr"); });
+        dessiner(); return liste;
+      }).catch(echec);
+    };
+    $("#adh-filtres").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-filtre]"); if (!b) return; filtre = b.dataset.filtre;
+      $$("#adh-filtres .chip").forEach(function (c) { c.classList.toggle("is-active", c === b); }); dessiner();
+    });
+    $("#adh-recherche").addEventListener("input", function () { recherche = this.value.trim(); dessiner(); });
+    $("#adh-liste").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-fiche]"); if (!b) return;
+      var id = b.closest("tr").dataset.id, u = liste.filter(function (x) { return String(x.id) === id; })[0];
+      var rouvrir = function (garder) { charger(true).then(function (l) { var n = garder && (l || []).filter(function (x) { return String(x.id) === id; })[0]; if (n) ouvrirFiche($("#adh-fiche"), n, rouvrir); }); };
+      ouvrirFiche($("#adh-fiche"), u, rouvrir);
+    });
+    $("#adh-export").addEventListener("click", function () {
+      var l = visibles(), cel = function (v) { v = String(v == null ? "" : v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var lignes = [["Prénom", "Nom", "E-mail", "Téléphone", "Entreprise", "Activité", "Ville", "Formule", "Adhésion", "Début", "Fin"]].concat(l.map(function (u) {
+        return [u.prenom, u.nom, u.email, u.telephone, u.entreprise, u.activite, u.ville, u.formule, etatAdhesion(u)[0], u.adhesionDebut, u.adhesionFin];
+      }));
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["﻿" + lignes.map(function (r) { return r.map(cel).join(";"); }).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+      a.download = "adherentes-women-business-" + aujourdhui() + ".csv";
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+    charger(true);
   };
 
   /* =========================================================
@@ -406,10 +518,11 @@
           '<label>Profil<select name="role">' + options({ role: "adherente" }) + "</select></label></div>" +
           '<div class="g-ligne g-mdp"><label>Mot de passe provisoire * (8 caractères minimum)<input name="mdp" minlength="8" maxlength="72" autocomplete="new-password"></label><button type="button" class="btn btn-ghost btn-small" id="cpt-generer">Générer</button></div>' +
           '<div class="g-actions"><button class="btn" type="submit" id="cpt-ok">Créer le compte</button></div><p class="form-status" role="status"></p></form></section>' +
+      '<div id="cpt-fiche"></div>' +
       '<section class="g-carte"><div class="g-entete"><h2>Tous les comptes</h2><input type="search" id="cpt-recherche" placeholder="Rechercher un nom, un e-mail…" aria-label="Rechercher"></div>' +
         '<div class="g-filtres" id="cpt-filtres">' + [["toutes", "Toutes"], ["adherente", "Adhérentes"], ["partenaire", "Partenaires"], ["admin", "Bureau"]].map(function (x) { return '<button class="chip' + (x[0] === filtre ? " is-active" : "") + '" data-filtre="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
         '<div id="cpt-liste"><p class="small-muted">Chargement…</p></div>' +
-        '<p class="g-aide">L\'adhésion (dates, validation) se gère dans <a href="espace.html#membres">Mon espace › Adhésions</a>. Retirer l\'accès supprime le compte Women Business de la personne ; son identifiant de connexion reste valable pour les autres sites du projet.</p></section>';
+        '<p class="g-aide">Cliquez sur un nom pour voir toute sa fiche, la modifier, gérer son adhésion ou supprimer le compte. Si l\'identifiant de connexion sert aussi à un autre site du projet (par exemple l\'outil du restaurant), il est gardé pour cet autre site.</p></section>';
     var f = $("#cpt-form"), st = $(".form-status", f);
     $("#cpt-generer").addEventListener("click", function () {
       var a = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", t = new Uint8Array(10), s = "";
@@ -437,13 +550,13 @@
       $("#cpt-liste").innerHTML = l.length ? '<div class="g-table-defile"><table class="g-table"><thead><tr><th>Personne</th><th>Profil</th><th>Adhésion</th><th>Dernière connexion</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + l.map(function (u) {
         var soi = String(u.id) === String(moi.id), gerable = peutGerer(u) && !soi;
         var adh = u.role === "admin" ? "—" : u.adhesion === "active" ? (u.adhesionFin && u.adhesionFin >= aujourdhui() ? '<span class="badge ok">jusqu\'au ' + esc(jourFr(u.adhesionFin, { day: "numeric", month: "short", year: "numeric" })) + "</span>" : '<span class="badge past">terminée</span>') : u.adhesion === "demande" ? '<span class="badge">à valider</span>' : '<span class="small-muted">non</span>';
-        return '<tr data-id="' + esc(u.id) + '"><td><b>' + esc(nomDe(u)) + "</b>" + (soi ? ' <span class="g-public">vous</span>' : "") + '<br><a href="mailto:' + esc(u.email) + '">' + esc(u.email) + "</a>" + (u.entreprise ? "<br><small>" + esc(u.entreprise) + "</small>" : "") + (u.emailConfirme === false ? '<br><small class="g-attention">e-mail pas encore confirmé</small>' : "") + "</td>" +
+        return '<tr data-id="' + esc(u.id) + '"><td><button class="linkish g-nom" data-fiche><b>' + esc(nomDe(u)) + "</b></button>" + (soi ? ' <span class="g-public">vous</span>' : "") + '<br><a href="mailto:' + esc(u.email) + '">' + esc(u.email) + "</a>" + (u.entreprise ? "<br><small>" + esc(u.entreprise) + "</small>" : "") + (u.emailConfirme === false ? '<br><small class="g-attention">e-mail pas encore confirmé</small>' : "") + "</td>" +
           '<td><select data-profil aria-label="Profil de ' + esc(nomDe(u)) + '"' + (gerable ? "" : " disabled") + ">" + options(u) + "</select></td>" +
-          "<td>" + adh + "</td><td>" + (u.derniereConnexion ? esc(heureFr(u.derniereConnexion)) : '<span class="small-muted">' + (API.mode === "demo" ? "—" : "jamais") + "</span>") + "</td>" +
-          '<td class="g-actions-cellule">' + (gerable ? '<button class="btn btn-ghost btn-small" data-mdp>Nouveau mot de passe</button><button class="btn btn-ghost btn-small g-danger" data-retirer>Retirer l\'accès</button>' : soi ? '<button class="btn btn-ghost btn-small" data-aller="compte">Mon mot de passe</button>' : '<span class="small-muted">géré par la super admin</span>') + "</td></tr>";
+          "<td>" + adh + "</td><td>" + (u.derniereConnexion ? esc(heureFr(u.derniereConnexion)) : '<span class="small-muted">' + "jamais" + "</span>") + "</td>" +
+          '<td class="g-actions-cellule">' + '<button class="btn btn-ghost btn-small" data-fiche>Fiche</button>' + (gerable ? '<button class="btn btn-ghost btn-small" data-mdp>Mot de passe</button><button class="btn btn-ghost btn-small g-danger" data-retirer>Supprimer</button>' : soi ? '<button class="btn btn-ghost btn-small" data-aller="compte">Mon mot de passe</button>' : "") + "</td></tr>";
       }).join("") + "</tbody></table></div>" : vide("Aucun compte ne correspond.");
     };
-    var charger = function (forcer) { donneesAdmin(forcer).then(function (d) { comptes = (d.utilisateurs || []).slice().sort(function (a, b) { return nomDe(a).localeCompare(nomDe(b), "fr"); }); dessiner(); }).catch(echec); };
+    var charger = function (forcer) { return donneesAdmin(forcer).then(function (d) { comptes = (d.utilisateurs || []).slice().sort(function (a, b) { return nomDe(a).localeCompare(nomDe(b), "fr"); }); dessiner(); return comptes; }).catch(echec); };
     $("#cpt-filtres").addEventListener("click", function (e) {
       var b = e.target.closest("[data-filtre]"); if (!b) return; filtre = b.dataset.filtre;
       $$("#cpt-filtres .chip").forEach(function (c) { c.classList.toggle("is-active", c === b); }); dessiner();
@@ -459,7 +572,12 @@
       API.adminRole(idCompte(u.id), { role: r === "super" ? "admin" : r, superAdmin: r === "super" }).then(function () { toast("Profil modifié : " + PROFILS[r]); charger(true); }, function (er) { s.value = profilDe(u); echec(er); });
     });
     $("#cpt-liste").addEventListener("click", function (e) {
-      var m = e.target.closest("[data-mdp]"), x = e.target.closest("[data-retirer]");
+      var m = e.target.closest("[data-mdp]"), x = e.target.closest("[data-retirer]"), fi = e.target.closest("[data-fiche]");
+      if (fi) {
+        var id = compteDe(fi).id;
+        var rouvrir = function (garder) { charger(true).then(function (l) { var n = garder && (l || []).filter(function (y) { return String(y.id) === String(id); })[0]; if (n) ouvrirFiche($("#cpt-fiche"), n, rouvrir); }); };
+        ouvrirFiche($("#cpt-fiche"), compteDe(fi), rouvrir);
+      }
       if (m) {
         var u = compteDe(m), mdp = prompt("Nouveau mot de passe pour " + nomDe(u) + " (8 caractères minimum).\nCommuniquez-le-lui : elle pourra le changer dans Mon espace.");
         if (mdp == null) return;
@@ -468,8 +586,8 @@
       }
       if (x) {
         var v = compteDe(x);
-        if (!confirm("Retirer l'accès de " + nomDe(v) + " (" + v.email + ") ?\nSon compte Women Business, sa fiche et ses avis seront supprimés. Ses achats restent dans l'historique.")) return;
-        API.adminRetirer(idCompte(v.id)).then(function () { toast("Accès retiré"); charger(true); }, echec);
+        if (!confirm("Supprimer définitivement le compte de " + nomDe(v) + " (" + v.email + ") ?\n\nSa fiche, son adhésion et ses avis sont effacés. Ses achats restent dans l'historique de l'association.\nCette action ne peut pas être annulée.")) return;
+        API.supprimerCompte(idCompte(v.id)).then(function (r) { toast(r && r.identifiantSupprime ? "Compte supprimé" : "Compte supprimé du site (son identifiant sert encore à un autre site du projet)"); $("#cpt-fiche").innerHTML = ""; charger(true); }, echec);
       }
     });
     charger(true);
@@ -482,13 +600,15 @@
   var POUR = { adherentes: "Toutes les adhérentes", partenaires: "Tous les partenaires", partenaire: "Un partenaire" };
   VUES.docs = function () {
     var edition = null, docs = [], parts = [];
-    main.innerHTML = '<div class="g-titre"><h1>Mise à disposition</h1><p>Les documents et liens (Google Drive, YouTube, Dropbox…) que les adhérentes ou les partenaires retrouvent dans leur espace. Pour un message ou une annonce, utilisez plutôt <button class="linkish" data-aller="publications">Publications</button>.</p></div>' +
+    main.innerHTML = '<div class="g-titre"><h1>Mise à disposition</h1><p>Les documents (pièce jointe ou lien Google Drive, YouTube, Dropbox…) que les adhérentes ou les partenaires retrouvent dans leur espace. Pour un message ou une annonce, utilisez plutôt <button class="linkish" data-aller="publications">Publications</button>.</p></div>' +
       '<section class="g-carte"><h2 id="doc-titre">Ajouter un document</h2><form class="form g-form" id="doc-form" novalidate><div class="g-ligne">' +
         '<label>Pour qui ?<select name="destinataires">' + Object.keys(POUR).map(function (k) { return '<option value="' + k + '">' + POUR[k] + "</option>"; }).join("") + "</select></label>" +
         '<label id="doc-part" hidden>Partenaire<select name="partenaire_id"></select></label>' +
         '<label>Type<select name="categorie">' + Object.keys(CAT_DOCS).map(function (k) { return '<option value="' + k + '">' + CAT_DOCS[k] + "</option>"; }).join("") + "</select></label></div>" +
         '<label>Titre *<input name="titre" required maxlength="150"></label>' +
-        '<label>Lien * (commence par https://)<input name="lien" type="url" required placeholder="https://drive.google.com/…"></label>' +
+        '<div class="g-ligne"><label>Pièce jointe (PDF, Word, Excel, image… 4 Mo maximum)<input type="file" id="doc-fichier" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.csv,.zip,image/*"></label>' +
+        '<label>ou un lien (commence par https://)<input name="lien" type="url" placeholder="https://drive.google.com/…"></label></div>' +
+        '<p class="small-muted" id="doc-pj" hidden></p>' +
         '<div class="g-ligne"><label>Description<input name="description" maxlength="600"></label>' +
         '<label>Événement lié<select name="evenement"><option value="">Aucun</option>' + EV.map(function (e) { return '<option value="' + esc(e.id) + '">' + esc(e.titre) + "</option>"; }).join("") + "</select></label></div>" +
         '<div class="g-actions"><button class="btn" type="submit" id="doc-ok">Mettre à disposition</button><button class="btn btn-ghost" type="button" id="doc-annuler" hidden>Annuler la modification</button></div><p class="form-status" role="status"></p></form></section>' +
@@ -496,13 +616,40 @@
     var f = $("#doc-form"), st = $(".form-status", f);
     var majPart = function () { $("#doc-part").hidden = f.destinataires.value !== "partenaire"; };
     f.destinataires.addEventListener("change", majPart);
-    var vider = function () { edition = null; f.reset(); majPart(); $("#doc-titre").textContent = "Ajouter un document"; $("#doc-ok").textContent = "Mettre à disposition"; $("#doc-annuler").hidden = true; st.textContent = ""; };
+    var pjActuelle = null, retirerPj = false;
+    var majPj = function () {
+      var el = $("#doc-pj");
+      el.hidden = !pjActuelle;
+      el.innerHTML = pjActuelle ? (retirerPj ? "La pièce jointe « " + esc(pjActuelle.nom) + " » sera retirée. <button type=\"button\" class=\"linkish\" data-pj-garder>Annuler</button>" :
+        "Pièce jointe actuelle : <b>" + esc(pjActuelle.nom) + "</b> (" + Math.max(1, Math.round(pjActuelle.taille / 1024)) + " Ko). Choisissez un autre fichier pour la remplacer, ou <button type=\"button\" class=\"linkish\" data-pj-retirer>retirez-la</button>.") : "";
+    };
+    $("#doc-pj").addEventListener("click", function (e) {
+      if (e.target.closest("[data-pj-retirer]")) retirerPj = true;
+      if (e.target.closest("[data-pj-garder]")) retirerPj = false;
+      majPj();
+    });
+    var lireFichier = function (fichier) {
+      return new Promise(function (ok, ko) {
+        if (!fichier) return ok(null);
+        if (fichier.size > 4 * 1024 * 1024) return ko(new Error("Fichier trop lourd (4 Mo maximum) : partagez plutôt un lien Google Drive."));
+        var r = new FileReader();
+        r.onerror = function () { ko(new Error("Fichier illisible.")); };
+        r.onload = function () { ok({ nom: fichier.name, type: fichier.type || "application/octet-stream", data: String(r.result).split(",")[1] || "" }); };
+        r.readAsDataURL(fichier);
+      });
+    };
+    var vider = function () { edition = null; pjActuelle = null; retirerPj = false; majPj(); f.reset(); majPart(); $("#doc-titre").textContent = "Ajouter un document"; $("#doc-ok").textContent = "Mettre à disposition"; $("#doc-annuler").hidden = true; st.textContent = ""; };
     $("#doc-annuler").addEventListener("click", vider);
     f.addEventListener("submit", function (e) {
       e.preventDefault();
-      var d = champs(f);
-      occupe($("#doc-ok"), true);
-      (edition ? API.majDocument(edition, d) : API.creerDocument(d)).then(function () { toast(edition ? "Document modifié" : "Document mis à disposition"); vider(); liste(); },
+      var d = champs(f), fichier = $("#doc-fichier").files[0];
+      if (!d.titre) { st.className = "form-status err"; st.textContent = "Donnez un titre au document."; return; }
+      if (!fichier && !d.lien && !(pjActuelle && !retirerPj)) { st.className = "form-status err"; st.textContent = "Joignez un fichier ou indiquez un lien."; return; }
+      occupe($("#doc-ok"), true); st.className = "form-status"; st.textContent = fichier ? "Envoi du fichier…" : "";
+      lireFichier(fichier).then(function (pj) {
+        if (pj) d.fichier = pj; else if (edition && retirerPj) d.retirerFichier = true;
+        return edition ? API.majDocument(edition, d) : API.creerDocument(d);
+      }).then(function () { toast(edition ? "Document modifié" : "Document mis à disposition"); vider(); liste(); },
         function (er) { st.className = "form-status err"; st.textContent = er.message; }).then(function () { occupe($("#doc-ok"), false); });
     });
     var liste = function () {
@@ -511,16 +658,19 @@
         f.partenaire_id.innerHTML = parts.map(function (p) { return '<option value="' + p.id + '">' + esc(p.nom || "(sans nom)") + "</option>"; }).join("") || '<option value="">Aucun partenaire</option>';
         $("#doc-liste").innerHTML = docs.length ? '<ul class="g-docs">' + docs.map(function (d) {
           return '<li><div><p class="g-meta"><span class="g-public">' + esc(d.destinataires === "partenaire" ? "Partenaire : " + (d.partenaire_nom || "") : POUR[d.destinataires]) + "</span> " + esc(CAT_DOCS[d.categorie] || d.categorie) + "</p><b>" + esc(d.titre) + "</b>" + (d.description ? "<br><small>" + esc(d.description) + "</small>" : "") + "</div>" +
-            '<div class="g-actions"><a class="btn btn-ghost btn-small" href="' + esc(d.lien) + '" target="_blank" rel="noopener">Ouvrir</a><button class="btn btn-ghost btn-small" data-modifier="' + d.id + '">Modifier</button><button class="btn btn-ghost btn-small g-danger" data-supprimer="' + d.id + '">Supprimer</button></div></li>';
+            '<div class="g-actions">' + (d.fichier ? '<button class="btn btn-ghost btn-small" data-telecharger="' + d.id + '">⤓ ' + esc(d.fichier.nom) + "</button>" : "") +
+              (d.lien ? '<a class="btn btn-ghost btn-small" href="' + esc(d.lien) + '" target="_blank" rel="noopener">Ouvrir le lien</a>' : "") + '<button class="btn btn-ghost btn-small" data-modifier="' + d.id + '">Modifier</button><button class="btn btn-ghost btn-small g-danger" data-supprimer="' + d.id + '">Supprimer</button></div></li>';
         }).join("") + "</ul>" : vide("Aucun document pour le moment.");
       }).catch(echec);
     };
     $("#doc-liste").addEventListener("click", function (e) {
-      var m = e.target.closest("[data-modifier]"), s = e.target.closest("[data-supprimer]");
+      var m = e.target.closest("[data-modifier]"), s = e.target.closest("[data-supprimer]"), t = e.target.closest("[data-telecharger]");
+      if (t) API.telechargerDocument(Number(t.dataset.telecharger)).catch(echec);
       if (m) {
         var d = docs.filter(function (x) { return String(x.id) === m.dataset.modifier; })[0]; if (!d) return;
         edition = d.id; ["destinataires", "categorie", "titre", "lien", "description", "evenement"].forEach(function (k) { f[k].value = d[k] || ""; });
         f.partenaire_id.value = d.partenaire_id || ""; majPart();
+        $("#doc-fichier").value = ""; pjActuelle = d.fichier || null; retirerPj = false; majPj();
         $("#doc-titre").textContent = "Modifier le document"; $("#doc-ok").textContent = "Enregistrer"; $("#doc-annuler").hidden = false;
         f.scrollIntoView({ behavior: "smooth" });
       }
@@ -889,28 +1039,24 @@
      ========================================================= */
   var enTete = function () {
     $("#g-moi").innerHTML = moi ? '<span class="g-qui"><b>' + esc(moi.prenom || moi.email) + "</b><small>" + PROFILS[profilDe(moi)] + "</small></span>" +
-      (API.mode === "demo" ? '<button class="btn btn-ghost btn-small" data-changer>Changer de profil (démo)</button>' : "") +
       '<button class="btn btn-ghost btn-small" data-deconnexion>Se déconnecter</button>' : "";
     $("#g-menu").hidden = !moi;
   };
   $("#g-moi").addEventListener("click", function (e) {
     if (e.target.closest("[data-deconnexion]")) API.deconnexion().then(function () { moi = null; demarrer(); });
-    if (e.target.closest("[data-changer]")) { API.deconnexion().then(function () { moi = null; demarrer(); }); }
   });
   var connexion = function (message) {
     nav.innerHTML = ""; document.body.classList.add("g-dehors");
     main.innerHTML = '<section class="g-carte g-connexion"><h1>Outil de gestion</h1><p>' + (message || "Réservé au bureau de Women Business. Connectez-vous avec votre compte du site.") + "</p>" +
       '<form class="form" id="g-login" novalidate><label>E-mail<input type="email" name="email" autocomplete="username" required></label><label>Mot de passe<input type="password" name="mdp" autocomplete="current-password"></label>' +
       '<button class="btn" type="submit">Se connecter</button><p class="form-status" role="status"></p></form>' +
-      '<p class="small-muted"><a href="espace.html">Mot de passe oublié ?</a> · <a href="index.html">Retour au site</a></p>' +
-      (API.mode === "demo" ? '<div class="g-demo"><p><b>Démonstration</b> : entrez d\'un clic.</p>' + (API.comptesDemo || []).filter(function (c) { return /bureau|admin/.test(c[0]); }).map(function (c) { return '<button class="btn btn-ghost btn-small" data-demo="' + esc(c[0]) + '">' + esc(c[1]) + "</button>"; }).join("") + "</div>" : "") + "</section>";
+      '<p class="small-muted"><a href="espace.html">Mot de passe oublié ?</a> · <a href="index.html">Retour au site</a></p></section>';
     var f = $("#g-login");
     var entrer = function (email, mdp) {
       var st = $(".form-status", f); st.className = "form-status"; st.textContent = "Connexion…";
       API.connexion(email, mdp).then(function (u) { API.definirUtilisateur(u); moi = u; demarrer(); }, function (er) { st.className = "form-status err"; st.textContent = er.message; });
     };
     f.addEventListener("submit", function (e) { e.preventDefault(); entrer(f.email.value, f.mdp.value); });
-    main.addEventListener("click", function demo(e) { var b = e.target.closest("[data-demo]"); if (b) { main.removeEventListener("click", demo); entrer(b.dataset.demo, ""); } });
   };
   var demarrer = function () {
     enTete();

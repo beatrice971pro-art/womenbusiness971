@@ -146,10 +146,16 @@ create table if not exists womenbusiness.parametres (
   cle text primary key check (cle in ('association','conseil','commissions')),
   valeur jsonb not null default '{}', maj_le timestamptz not null default now()
 );
+-- Pièces jointes des documents partagés (le fichier est gardé dans la base, 4 Mo maximum)
+create table if not exists womenbusiness.fichiers (
+  id bigserial primary key, nom text not null, type text not null default 'application/octet-stream',
+  taille int not null default 0, contenu text not null, cree_le timestamptz not null default now()
+);
+alter table womenbusiness.documents add column if not exists fichier_id bigint references womenbusiness.fichiers(id) on delete set null;
 
 -- Personne ne lit ni n'écrit les tables directement : tout passe par les fonctions.
 do $$ declare t text; begin
-  foreach t in array array['membres','partenaires','offres','billetterie','documents','secteurs','evenements','achats','dons','avis','evenements_partenaires','demandes','publications','courriers','parametres'] loop
+  foreach t in array array['membres','partenaires','offres','billetterie','documents','secteurs','evenements','achats','dons','avis','evenements_partenaires','demandes','publications','courriers','parametres','fichiers'] loop
     execute format('alter table womenbusiness.%I enable row level security', t);
     execute format('revoke all on womenbusiness.%I from anon, authenticated', t);
   end loop;
@@ -465,6 +471,7 @@ begin
   return jsonb_build_object(
     'utilisateurs', (select coalesce(jsonb_agg(jsonb_build_object('id', m.user_id, 'email', m.email, 'role', m.role, 'prenom', m.prenom, 'nom', m.nom,
         'telephone', m.telephone, 'entreprise', m.entreprise, 'adhesion', m.adhesion, 'formule', m.formule,
+        'ville', m.ville, 'activite', m.activite, 'pseudo', m.pseudo, 'presentation', m.presentation, 'site', m.site, 'instagram', m.instagram,
         'adhesionDebut', womenbusiness._jour(m.adhesion_debut), 'adhesionFin', womenbusiness._jour(m.adhesion_fin), 'annuaire', m.annuaire,
         'emailConfirme', u.email_confirmed_at is not null, 'creeLe', m.cree_le,
         'superAdmin', m.role = 'admin' and m.super_admin, 'derniereConnexion', u.last_sign_in_at) order by m.cree_le desc), '[]')
@@ -593,24 +600,39 @@ begin
   return '{"ok":true}'::jsonb;
 end $$;
 
+create or replace function womenbusiness._doc(d womenbusiness.documents) returns jsonb language sql stable as $$
+  select to_jsonb(d) || jsonb_build_object('fichier', (select jsonb_build_object('nom', f.nom, 'type', f.type, 'taille', f.taille) from womenbusiness.fichiers f where f.id = d.fichier_id)) $$;
+
+-- Qui peut voir un document : le bureau, les partenaires concernés, les adhérentes à jour
+create or replace function womenbusiness._doc_visible(m womenbusiness.membres, d womenbusiness.documents) returns boolean
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+begin
+  if m.role = 'admin' then return true; end if;
+  if m.role = 'partenaire' then
+    return d.destinataires = 'partenaires' or (d.destinataires = 'partenaire' and d.partenaire_id = womenbusiness._mon_partenaire(m));
+  end if;
+  return d.destinataires = 'adherentes' and womenbusiness._actif(m);
+end $$;
+
 create or replace function womenbusiness.documents() returns jsonb
 language plpgsql stable security definer set search_path = womenbusiness, public as $$
 declare m womenbusiness.membres;
 begin
   m := womenbusiness._exiger();
   if m.role = 'admin' then
-    return jsonb_build_object('documents', (select coalesce(jsonb_agg(to_jsonb(d) || jsonb_build_object('partenaire_nom', p.nom) order by d.cree_le desc), '[]')
+    return jsonb_build_object('documents', (select coalesce(jsonb_agg(womenbusiness._doc(d) || jsonb_build_object('partenaire_nom', p.nom) order by d.cree_le desc), '[]')
       from womenbusiness.documents d left join womenbusiness.partenaires p on p.id = d.partenaire_id));
   elsif m.role = 'partenaire' then
-    return jsonb_build_object('documents', (select coalesce(jsonb_agg(to_jsonb(d) order by d.cree_le desc), '[]') from womenbusiness.documents d
+    return jsonb_build_object('documents', (select coalesce(jsonb_agg(womenbusiness._doc(d) order by d.cree_le desc), '[]') from womenbusiness.documents d
       where d.destinataires = 'partenaires' or (d.destinataires = 'partenaire' and d.partenaire_id = womenbusiness._mon_partenaire(m))));
   elsif not womenbusiness._actif(m) then
     return '{"documents":[]}'::jsonb;
   end if;
-  return jsonb_build_object('documents', (select coalesce(jsonb_agg(to_jsonb(d) order by d.cree_le desc), '[]') from womenbusiness.documents d where d.destinataires = 'adherentes'));
+  return jsonb_build_object('documents', (select coalesce(jsonb_agg(womenbusiness._doc(d) order by d.cree_le desc), '[]') from womenbusiness.documents d where d.destinataires = 'adherentes'));
 end $$;
 
-create or replace function womenbusiness._champs_document(d jsonb) returns womenbusiness.documents language plpgsql as $$
+drop function if exists womenbusiness._champs_document(jsonb);
+create or replace function womenbusiness._champs_document(d jsonb, avec_fichier boolean default false) returns womenbusiness.documents language plpgsql as $$
 declare r womenbusiness.documents;
 begin
   r.destinataires := d ->> 'destinataires';
@@ -623,39 +645,78 @@ begin
   r.titre := womenbusiness._txt(d, 'titre', 150); r.description := womenbusiness._txt(d, 'description', 600);
   r.lien := womenbusiness._lien(d ->> 'lien'); r.evenement := womenbusiness._txt(d, 'evenement', 60);
   if r.titre = '' then perform womenbusiness._erreur('Donnez un titre au document.'); end if;
-  if r.lien = '' then perform womenbusiness._erreur('Indiquez le lien du document (Google Drive, YouTube, Dropbox…).'); end if;
+  if r.lien = '' and not avec_fichier then perform womenbusiness._erreur('Joignez un fichier ou indiquez un lien (Google Drive, YouTube, Dropbox…).'); end if;
   return r;
+end $$;
+
+-- Enregistre une pièce jointe envoyée par l'outil : f = { nom, type, data (contenu en base64) }
+create or replace function womenbusiness._fichier(f jsonb) returns bigint
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare fid bigint; dt text;
+begin
+  if f is null or jsonb_typeof(f) <> 'object' then return null; end if;
+  dt := coalesce(f ->> 'data', '');
+  if dt = '' or dt !~ '^[A-Za-z0-9+/=]+$' then perform womenbusiness._erreur('Fichier illisible.'); end if;
+  if length(dt) > 5600000 then perform womenbusiness._erreur('Fichier trop lourd (4 Mo maximum) : partagez plutôt un lien Google Drive.'); end if;
+  insert into womenbusiness.fichiers (nom, type, taille, contenu)
+  values (coalesce(nullif(womenbusiness._txt(f, 'nom', 150), ''), 'document'),
+          coalesce(nullif(womenbusiness._txt(f, 'type', 100), ''), 'application/octet-stream'),
+          (length(dt) * 3 / 4)::int, dt)
+  returning id into fid;
+  return fid;
 end $$;
 
 create or replace function womenbusiness.creer_document(d jsonb) returns jsonb
 language plpgsql security definer set search_path = womenbusiness, public as $$
-declare r womenbusiness.documents;
+declare r womenbusiness.documents; fid bigint;
 begin
   perform womenbusiness._exiger(array['admin']);
-  r := womenbusiness._champs_document(d);
-  insert into womenbusiness.documents (destinataires, partenaire_id, categorie, titre, description, lien, evenement)
-  values (r.destinataires, r.partenaire_id, r.categorie, r.titre, r.description, r.lien, r.evenement);
+  r := womenbusiness._champs_document(d, d -> 'fichier' is not null and jsonb_typeof(d -> 'fichier') = 'object');
+  fid := womenbusiness._fichier(d -> 'fichier');
+  insert into womenbusiness.documents (destinataires, partenaire_id, categorie, titre, description, lien, evenement, fichier_id)
+  values (r.destinataires, r.partenaire_id, r.categorie, r.titre, r.description, r.lien, r.evenement, fid);
   return '{"ok":true}'::jsonb;
 end $$;
 
+-- d.fichier : nouvelle pièce jointe (remplace l'ancienne) ; d.retirerFichier = true : enlève la pièce jointe
 create or replace function womenbusiness.maj_document(did bigint, d jsonb) returns jsonb
 language plpgsql security definer set search_path = womenbusiness, public as $$
-declare r womenbusiness.documents;
+declare r womenbusiness.documents; ancien womenbusiness.documents; fid bigint; nouveau boolean;
 begin
   perform womenbusiness._exiger(array['admin']);
-  r := womenbusiness._champs_document(d);
+  select * into ancien from womenbusiness.documents where id = did;
+  if ancien.id is null then perform womenbusiness._erreur('Document introuvable.'); end if;
+  nouveau := d -> 'fichier' is not null and jsonb_typeof(d -> 'fichier') = 'object';
+  fid := case when nouveau then null when coalesce((d ->> 'retirerFichier')::boolean, false) then null else ancien.fichier_id end;
+  r := womenbusiness._champs_document(d, nouveau or fid is not null);
+  if nouveau then fid := womenbusiness._fichier(d -> 'fichier'); end if;
   update womenbusiness.documents set destinataires = r.destinataires, partenaire_id = r.partenaire_id, categorie = r.categorie, titre = r.titre,
-    description = r.description, lien = r.lien, evenement = r.evenement where id = did;
-  if not found then perform womenbusiness._erreur('Document introuvable.'); end if;
+    description = r.description, lien = r.lien, evenement = r.evenement, fichier_id = fid where id = did;
+  if ancien.fichier_id is not null and ancien.fichier_id is distinct from fid then delete from womenbusiness.fichiers where id = ancien.fichier_id; end if;
   return '{"ok":true}'::jsonb;
 end $$;
 
 create or replace function womenbusiness.supprimer_document(did bigint) returns jsonb
 language plpgsql security definer set search_path = womenbusiness, public as $$
+declare fid bigint;
 begin
   perform womenbusiness._exiger(array['admin']);
-  delete from womenbusiness.documents where id = did;
+  delete from womenbusiness.documents where id = did returning fichier_id into fid;
+  if fid is not null then delete from womenbusiness.fichiers where id = fid; end if;
   return '{"ok":true}'::jsonb;
+end $$;
+
+-- Télécharger la pièce jointe d'un document (mêmes droits que la liste des documents)
+create or replace function womenbusiness.document_fichier(did bigint) returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; d womenbusiness.documents; f womenbusiness.fichiers;
+begin
+  m := womenbusiness._exiger();
+  select * into d from womenbusiness.documents where id = did;
+  if d.id is null or not womenbusiness._doc_visible(m, d) then perform womenbusiness._erreur('Document introuvable.'); end if;
+  select * into f from womenbusiness.fichiers where id = d.fichier_id;
+  if f.id is null then perform womenbusiness._erreur('Ce document n''a pas de pièce jointe.'); end if;
+  return jsonb_build_object('nom', f.nom, 'type', f.type, 'data', f.contenu);
 end $$;
 
 -- ---------- Achats, dons, participations, avis ----------
@@ -1032,6 +1093,40 @@ begin
   return '{"ok":true}'::jsonb;
 end $$;
 
+-- Modifier la fiche d'une personne depuis l'outil de gestion
+create or replace function womenbusiness.admin_maj_membre(uid uuid, d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; c womenbusiness.membres;
+begin
+  m := womenbusiness._exiger(array['admin']);
+  select * into c from womenbusiness.membres where user_id = uid;
+  if c.user_id is null then perform womenbusiness._erreur('Compte introuvable.'); end if;
+  perform womenbusiness._peut_gerer(m, c);
+  if womenbusiness._txt(d, 'prenom', 80) = '' then perform womenbusiness._erreur('Indiquez le prénom.'); end if;
+  update womenbusiness.membres set prenom = womenbusiness._txt(d, 'prenom', 80), nom = womenbusiness._txt(d, 'nom', 80),
+    telephone = womenbusiness._txt(d, 'telephone', 30), entreprise = womenbusiness._txt(d, 'entreprise', 120),
+    ville = womenbusiness._txt(d, 'ville', 80), activite = womenbusiness._txt(d, 'activite', 120),
+    formule = womenbusiness._txt(d, 'formule', 60), presentation = womenbusiness._txt(d, 'presentation', 1500),
+    site = womenbusiness._lien(d ->> 'site'), instagram = womenbusiness._lien(d ->> 'instagram')
+  where user_id = uid;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- L'identifiant de connexion sert-il encore à un autre site du projet ? (une table d'un autre espace qui le référence)
+create or replace function womenbusiness._identifiant_libre(uid uuid) returns boolean
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+declare r record; pris boolean;
+begin
+  for r in select c.conrelid::regclass as t, a.attname as col
+    from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+    join pg_class k on k.oid = c.conrelid join pg_namespace n on n.oid = k.relnamespace
+    where c.contype = 'f' and c.confrelid = 'auth.users'::regclass and n.nspname not in ('auth', 'storage', 'womenbusiness') loop
+    execute format('select exists (select 1 from %s where %I = $1)', r.t, r.col) into pris using uid;
+    if pris then return false; end if;
+  end loop;
+  return true;
+end $$;
+
 -- Retirer l'accès au site (l'identifiant de connexion reste : il peut servir à un autre site du projet)
 create or replace function womenbusiness.admin_retirer(uid uuid) returns jsonb
 language plpgsql security definer set search_path = womenbusiness, public as $$
@@ -1059,6 +1154,15 @@ begin
     if c.user_id is null then perform womenbusiness._erreur('Compte introuvable.'); end if;
     perform womenbusiness._peut_gerer(m, c);
     return '{"ok":true}'::jsonb;
+  end if;
+  if action = 'supprimer' then
+    select * into c from womenbusiness.membres where user_id = nullif(d ->> 'uid', '')::uuid;
+    if c.user_id is null then perform womenbusiness._erreur('Compte introuvable.'); end if;
+    if c.user_id = m.user_id then perform womenbusiness._erreur('Vous ne pouvez pas supprimer votre propre compte d''ici.'); end if;
+    perform womenbusiness._peut_gerer(m, c);
+    delete from womenbusiness.membres where user_id = c.user_id;
+    -- l'identifiant de connexion n'est supprimé que s'il ne sert à aucun autre site du projet
+    return jsonb_build_object('ok', true, 'identifiantLibre', womenbusiness._identifiant_libre(c.user_id));
   end if;
   if action not in ('preparer','creer') then perform womenbusiness._erreur('Action inconnue.'); end if;
   r := d ->> 'role'; em := lower(btrim(coalesce(d ->> 'email', '')));

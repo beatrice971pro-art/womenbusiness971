@@ -73,7 +73,7 @@ window.WB_NEWS = [
       "- 20 novembre : Entreprendre en situation de handicap",
       "- Décembre : gala de charité et remise des trophées des Women Business Awards (date à venir)",
       "## Les adhérentes à l'honneur",
-      "Comme chaque année, les adhérentes bénéficient d'un tarif réduit sur tous les événements. Et parce que nous voulons que chacune puisse participer, deux places solidaires gratuites sont réservées à chaque atelier.",
+      "Toutes les dates sont dans l'agenda du site : cliquez sur un événement pour vous inscrire.",
       "Les inscriptions pour le vision board du 16 janvier sont ouvertes. Les places sont limitées : ne tardez pas !"
     ]
   },

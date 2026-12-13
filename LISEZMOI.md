@@ -23,7 +23,7 @@ Une personne peut utiliser le même e-mail et le même mot de passe sur les deux
 | `gestion.html` | **l'outil de gestion** du bureau : publications, utilisatrices et profils, mise à disposition, courriers et documents types, structure du site |
 | `verifier.html` | la page qui s'ouvre quand on scanne une carte d'adhérente ou un billet (QR code) |
 | `js/config.js` | **les réglages** : connexion à Supabase (déjà remplie), coordonnées, lien de don |
-| `js/events.js` | **l'agenda** : dates, lieux, tarifs, liens HelloAsso au tarif normal |
+| `js/events.js` | **l'agenda de départ** : date, thème et description de chaque événement (ensuite, tout se gère dans l'outil de gestion › *Agenda*) |
 | `js/news.js` | les actualités |
 | `supabase.sql` | l'espace `womenbusiness` dans la base : à coller dans Supabase (on peut le relancer après chaque mise à jour, rien n'est effacé) |
 | `supabase/functions/womenbusiness-helloasso` | la fonction serveur qui reçoit les paiements HelloAsso |
@@ -175,7 +175,7 @@ https://oyrheihunysjkfgtisle.supabase.co/functions/v1/womenbusiness-helloasso?cl
 → **Enregistrer**. Ensuite, si vous avez pris un jeton de 7 jours en F1, vous pouvez le supprimer (*Access Tokens → … → Delete*) : la fonction reste installée.
 
 **F6. Les liens de paiement sur le site :**
-- **Billets au tarif normal** : dans `js/events.js`, pour chaque événement, coller le lien HelloAsso dans `billetterie: ""`.
+- **Lien d'inscription public** : dans l'outil de gestion › *Agenda*, champ « Lien d'inscription » de l'événement.
 - **Billets au tarif adhérente** : créer sur HelloAsso un tarif (ou un formulaire) réservé, puis le coller dans *Mon espace › Billetterie adhérente* (seules les adhérentes le voient ; au pointage, le site signale un billet adhérente acheté sans adhésion).
 - **Dons** : créer un formulaire de don HelloAsso et coller son lien dans `js/config.js` → `don: ""`.
 - **Cotisation** : le lien du formulaire d'adhésion HelloAsso dans `js/config.js` → `paiementAdhesion: ""`.
@@ -226,9 +226,11 @@ Ensuite, les autres rôles se donnent depuis l'outil (*Utilisatrices et profils*
 
 **Ce que contient l'outil :**
 - **Publications** : titre, texte, photo, et des cases à cocher pour choisir le public : *tout le site* (page Actualités, et « à la une » sur l'accueil si coché), *les adhérentes* et/ou *les partenaires* (onglet *Infos du bureau* de leur espace). Mise en ligne et retrait programmables, brouillons.
-- **Agenda** : créer un événement (titre, date et heures, lieu, tarifs adhérente et non-adhérente ou gratuit ou sur invitation, lien HelloAsso au tarif normal, intervenantes, accroche, déroulé, « confirmé », « complet »), modifier, **dupliquer** (pratique pour une 2ᵉ session), **masquer** puis remettre en ligne. Le site se met à jour aussitôt : page *Agenda*, accueil, fiches, *Mon espace*. Les événements de `js/events.js` y apparaissent avec l'étiquette « fichier d'origine » : dès qu'on les modifie dans l'outil, c'est la version de l'outil qui compte (le fichier ne l'écrase plus). Le lien HelloAsso au **tarif adhérente** se colle toujours dans *Mon espace › Billetterie adhérente*.
-- **Utilisatrices et profils** : créer un compte avec un mot de passe provisoire (la personne le change ensuite dans *Mon espace*), changer le profil (adhérente, partenaire, administratrice, super administratrice), nouveau mot de passe, retirer l'accès. Si l'adresse a déjà un identifiant sur un autre site du projet (par exemple l'outil du restaurant), il est réutilisé et son mot de passe ne change pas.
-- **Mise à disposition** : documents et liens (Drive, YouTube…) pour les adhérentes, les partenaires ou un partenaire précis.
+- **Agenda** : créer un événement (titre, thème, date, description, lien d'inscription facultatif), modifier, **dupliquer** (pratique pour une 2ᵉ session), **masquer** puis remettre en ligne. Le site affiche seulement **la date, le thème et la description**, sans prix ni détails, et range les événements **par année**. Il se met à jour aussitôt : page *Agenda*, accueil, *Mon espace*. Les événements de `js/events.js` y apparaissent avec l'étiquette « fichier d'origine » : dès qu'on les modifie dans l'outil, c'est la version de l'outil qui compte.
+- **Adhérentes** : la liste des adhérentes avec des onglets *À jour*, *À valider*, *Terminées*, *Sans adhésion*, une recherche, et **⤓ Exporter (Excel)**. Cliquer sur un nom ouvre sa **fiche**.
+- **La fiche d'une personne** (depuis *Adhérentes* ou *Utilisatrices et profils*, bouton **Fiche** ou clic sur le nom) : toutes ses informations, modifiables (nom, téléphone, entreprise, activité, ville, site, Instagram, présentation, formule), son adhésion (valider, dates), nouveau mot de passe et **Supprimer le compte**. La suppression efface la fiche, l'adhésion et les avis (les achats restent dans l'historique) ; l'identifiant de connexion est supprimé aussi, sauf s'il sert à un autre site du projet (par exemple l'outil du restaurant). L'adresse e-mail, elle, ne se change pas depuis l'outil.
+- **Utilisatrices et profils** : créer un compte avec un mot de passe provisoire (la personne le change ensuite dans *Mon espace*), changer le profil (adhérente, partenaire, administratrice, super administratrice), fiche, nouveau mot de passe, supprimer. Si l'adresse a déjà un identifiant sur un autre site du projet, il est réutilisé et son mot de passe ne change pas.
+- **Mise à disposition** : des documents pour les adhérentes, les partenaires ou un partenaire précis, avec une **pièce jointe** (PDF, Word, Excel, image… jusqu'à 4 Mo, gardée dans la base) et/ou un lien (Drive, YouTube…). Les personnes concernées la téléchargent depuis *Mon espace › Supports et replays*. Au-delà de 4 Mo (vidéo…), partager un lien Google Drive. La pièce jointe peut aussi s'ajouter depuis *Mon espace* (bureau).
 - **Courriers et documents types** : courrier libre, demande de subvention, attestation d'adhésion, attestation de participation, attestation de don, convention de partenariat, convocation à l'assemblée générale, lettre de remerciement. Aperçu en direct, puis **Imprimer ou enregistrer en PDF** (dans la fenêtre d'impression, choisir « Enregistrer au format PDF »). Les courriers enregistrés sont partagés par tout le bureau.
 - **Structure du site** (super administratrice) : en-tête des courriers, signature scannée (visible uniquement par le bureau, jamais sur le site public), conseil d'administration (photo, fonction, mantra, présentation) et commissions : la page *L'association* se met à jour toute seule.
 
@@ -268,9 +270,9 @@ Le pointage à l'entrée, la validation des adhésions et des partenaires, la bi
 | Les paiements HelloAsso n'apparaissent pas | fonction, clé ou adresse de notification | étapes **F3** à **F5** (Supabase → *Edge Functions → womenbusiness-helloasso → Logs*) |
 | La caméra ne s'ouvre pas pour le pointage | site pas encore en HTTPS | étape **D4** ; en attendant, saisir le code du billet à la main |
 
-## Essayer sans rien installer
+## Aperçu et essais
 
-En dehors de `women-business971.fr` (fichier ouvert sur l'ordinateur, page d'aperçu), le site fonctionne en **mode démonstration** : comptes d'exemple, données gardées dans le navigateur, rien n'est envoyé dans la base.
+Il n'y a plus de mode démonstration ni de données d'exemple : le site, où qu'il soit ouvert, affiche les vraies données de Supabase.
 
 ---
 
