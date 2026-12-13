@@ -201,7 +201,7 @@ Adresse : **https://women-business971.fr/gestion.html** (bouton **Outil de gesti
 
 | | Administratrice (ex. Johana) | Super administratrice (vous) |
 |---|---|---|
-| Tableau de bord, publications, mise à disposition, courriers et documents types | oui | oui |
+| Tableau de bord, publications, agenda, mise à disposition, courriers et documents types | oui | oui |
 | Créer des comptes adhérentes et partenaires, changer leur profil ou leur mot de passe, retirer leur accès | oui | oui |
 | Créer, nommer ou retirer une administratrice ou une super administratrice | non | oui |
 | **Structure du site** : en-tête et signature des courriers (SIRET, RNA, logo), conseil d'administration, commissions | non | oui |
@@ -226,16 +226,23 @@ Ensuite, les autres rôles se donnent depuis l'outil (*Utilisatrices et profils*
 
 **Ce que contient l'outil :**
 - **Publications** : titre, texte, photo, et des cases à cocher pour choisir le public : *tout le site* (page Actualités, et « à la une » sur l'accueil si coché), *les adhérentes* et/ou *les partenaires* (onglet *Infos du bureau* de leur espace). Mise en ligne et retrait programmables, brouillons.
+- **Agenda** : créer un événement (titre, date et heures, lieu, tarifs adhérente et non-adhérente ou gratuit ou sur invitation, lien HelloAsso au tarif normal, intervenantes, accroche, déroulé, « confirmé », « complet »), modifier, **dupliquer** (pratique pour une 2ᵉ session), **masquer** puis remettre en ligne. Le site se met à jour aussitôt : page *Agenda*, accueil, fiches, *Mon espace*. Les événements de `js/events.js` y apparaissent avec l'étiquette « fichier d'origine » : dès qu'on les modifie dans l'outil, c'est la version de l'outil qui compte (le fichier ne l'écrase plus). Le lien HelloAsso au **tarif adhérente** se colle toujours dans *Mon espace › Billetterie adhérente*.
 - **Utilisatrices et profils** : créer un compte avec un mot de passe provisoire (la personne le change ensuite dans *Mon espace*), changer le profil (adhérente, partenaire, administratrice, super administratrice), nouveau mot de passe, retirer l'accès. Si l'adresse a déjà un identifiant sur un autre site du projet (par exemple l'outil du restaurant), il est réutilisé et son mot de passe ne change pas.
 - **Mise à disposition** : documents et liens (Drive, YouTube…) pour les adhérentes, les partenaires ou un partenaire précis.
 - **Courriers et documents types** : courrier libre, demande de subvention, attestation d'adhésion, attestation de participation, attestation de don, convention de partenariat, convocation à l'assemblée générale, lettre de remerciement. Aperçu en direct, puis **Imprimer ou enregistrer en PDF** (dans la fenêtre d'impression, choisir « Enregistrer au format PDF »). Les courriers enregistrés sont partagés par tout le bureau.
 - **Structure du site** (super administratrice) : en-tête des courriers, signature scannée (visible uniquement par le bureau, jamais sur le site public), conseil d'administration (photo, fonction, mantra, présentation) et commissions : la page *L'association* se met à jour toute seule.
 
+**Sur le téléphone, comme une application** : ouvrir `women-business971.fr/gestion.html` sur le téléphone, puis
+- **Android (Chrome)** : bouton **Installer l'application** (tableau de bord ou *Mon compte*), ou menu ⋮ › *Installer l'application* / *Ajouter à l'écran d'accueil* ;
+- **iPhone / iPad (Safari)** : bouton **Partager** (carré avec une flèche) › **Sur l'écran d'accueil**.
+
+L'icône « WB Gestion » apparaît sur l'écran d'accueil et l'outil s'ouvre en plein écran, sans barre de navigateur. Toutes les rubriques sont adaptées au petit écran (menu ☰). Rien à installer depuis un magasin d'applications, et les mises à jour du site s'appliquent toutes seules.
+
 Le pointage à l'entrée, la validation des adhésions et des partenaires, la billetterie adhérente et les messages reçus restent dans *Mon espace* (le tableau de bord de l'outil y renvoie).
 
 ## Au quotidien
 
-- **L'agenda** : modifier `js/events.js` sur GitHub. La base reçoit la nouvelle version automatiquement dès qu'une personne du bureau ouvre *Mon espace*.
+- **L'agenda** : depuis l'outil de gestion (*Agenda*), sur ordinateur ou téléphone. Modifier `js/events.js` sur GitHub reste possible pour les événements qui n'ont jamais été touchés dans l'outil.
 - **Les actualités** : depuis l'outil de gestion (*Publications*). Les tout premiers articles restent dans `js/news.js`.
 - **Les formulaires du site** (adhésion, inscription, contact, partenariat, candidature aux Awards, lettre d'information) arrivent dans *Mon espace › Messages reçus* : « Répondre » ouvre un e-mail, « Traité » les range.
 - **Le bureau** fait tout depuis *Mon espace* : adhésions, partenaires et leurs événements, participations et avis, accueil et pointage (scan des billets), documents, secteurs, offres, billetterie adhérente.
@@ -254,6 +261,8 @@ Le pointage à l'entrée, la validation des adhésions et des partenaires, la bi
 | « Les inscriptions sont fermées » | inscriptions désactivées | étape **S4** |
 | Le bureau ne voit pas les onglets du bureau | rôle pas encore donné | étape **S8** |
 | « La fonction womenbusiness-comptes n'est pas encore installée » en créant un compte | fonction pas encore envoyée | étape **O3** |
+| « Could not find the function womenbusiness.admin_evenement » dans *Agenda* | `supabase.sql` à jour pas encore lancé | étape **O1** |
+| Pas de bouton « Installer l'application » sur le téléphone | iPhone, ou navigateur autre que Chrome | iPhone : *Partager › Sur l'écran d'accueil* ; sinon menu ⋮ du navigateur |
 | « Structure du site » n'apparaît pas dans l'outil | vous n'êtes pas encore super administratrice | étape **O2** |
 | « Fonctions Supabase » n'apparaît pas dans l'onglet *Actions* | les fichiers ne sont pas encore sur `main` | étape **G1** |
 | Les paiements HelloAsso n'apparaissent pas | fonction, clé ou adresse de notification | étapes **F3** à **F5** (Supabase → *Edge Functions → womenbusiness-helloasso → Logs*) |

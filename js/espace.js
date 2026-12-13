@@ -748,5 +748,5 @@
     var conf = new URLSearchParams(location.search).get("confirmation");
     if (conf) { toast(conf === "ok" ? "Adresse e-mail confirmée, merci !" : "Ce lien de confirmation n'est plus valable."); try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {} }
   };
-  API.charge.then(function (u) { user = u; demarrer(); });
+  Promise.all([API.charge, WB.agendaPret]).then(function (r) { user = r[0]; demarrer(); });
 })();

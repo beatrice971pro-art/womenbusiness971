@@ -139,6 +139,8 @@
     /* lien « mot de passe oublié » : appelé quand la personne arrive depuis l'e-mail de réinitialisation */
     surRecuperation: function (fn) { sb.auth.onAuthStateChange(function (evenement) { if (evenement === "PASSWORD_RECOVERY") fn(); }); },
     /* ---- Outil de gestion ---- */
+    agenda: function () { return rpc("agenda").then(function (r) { return r.agenda; }); },
+    adminEvenement: function (d, publie) { return rpc("admin_evenement", { d: d, publie: publie !== false }); },
     adminRole: function (id, d) { return rpc("admin_role", { uid: id, d: d }); },
     adminRetirer: function (id) { return rpc("admin_retirer", { uid: id }); },
     creerCompte: function (d) { return comptes(Object.assign({ action: "creer" }, d)); },
@@ -646,6 +648,20 @@
     adminSupprimerDemande: demo(function (id) { var b = base(), u = actuel(b); exiger(u, ["admin"]); b.demandes = b.demandes.filter(function (d) { return d.id !== id; }); sauver(b); return { ok: true }; }),
     surRecuperation: function () {},
     /* ---- Outil de gestion ---- */
+    agenda: demo(function () { return JSON.parse(JSON.stringify(base().agenda || [])); }),
+    adminEvenement: demo(function (d, publie) {
+      var b = base(), u = actuel(b); exiger(u, ["admin"]);
+      if (!/^[a-z0-9-]{2,60}$/.test(d.id || "")) throw Err("Identifiant invalide (lettres minuscules, chiffres et tirets).");
+      if (!String(d.titre || "").trim()) throw Err("Donnez un titre à l'événement.");
+      var re = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, fin = d.fin || d.debut;
+      if (!re.test(d.debut || "")) throw Err("Indiquez la date et l'heure de début.");
+      if (!re.test(fin) || fin < d.debut) throw Err("La fin doit être après le début.");
+      lienOk(d.billetterie);
+      var donnees = JSON.parse(JSON.stringify(d)); delete donnees.start; delete donnees.end;
+      b.agenda = (b.agenda || []).filter(function (x) { return x.id !== d.id; });
+      b.agenda.push({ id: d.id, publie: publie !== false, donnees: donnees, majLe: new Date().toISOString() });
+      sauver(b); return { ok: true, id: d.id };
+    }),
     adminRole: demo(function (id, d) {
       var b = base(), u = actuel(b); exiger(u, ["admin"]);
       var c = utilisatrice(b, id), r = d && d.role;
@@ -757,12 +773,36 @@
     reinitialiserDemo: function () { effacer(DEMO_KEY); effacer(DEMO_SESSION); }
   };
 
+  /* Agenda : js/events.js, puis les événements créés ou modifiés dans l'outil de gestion par-dessus.
+     La liste est modifiée sur place (toutes les pages partagent window.WB_EVENTS). */
+  var fusionnerAgenda = function (liste, lignes) {
+    (lignes || []).forEach(function (l) {
+      var i = -1; liste.forEach(function (e, j) { if (e.id === l.id) i = j; });
+      if (l.publie === false) { if (i > -1) liste.splice(i, 1); return; }
+      var e = JSON.parse(JSON.stringify(l.donnees || {})); e.id = l.id; e.gere = true;
+      if (!e.tarifs) e.tarifs = { gratuit: true };
+      if (!e.deroule) e.deroule = [];
+      if (i > -1) liste[i] = e; else liste.push(e);
+    });
+    liste.sort(function (a, b) { return a.debut < b.debut ? -1 : a.debut > b.debut ? 1 : 0; });
+    return liste;
+  };
+
   /* ---------------- Choix du mode ---------------- */
   var api = { mode: "demo" };
   var choisir = function (impl, mode) { Object.keys(impl).forEach(function (k) { api[k] = impl[k]; }); api.mode = mode; };
   choisir(demoApi, "demo");
   if (enLigne) choisir(supa, "supabase");
   api.pret = Promise.resolve(api.mode);
+  api.fusionnerAgenda = fusionnerAgenda;
+  api.agendaFichier = JSON.parse(JSON.stringify(window.WB_EVENTS || [])); // js/events.js tel quel, avant les modifications de l'outil
+  /* l'agenda du site, prêt avant l'affichage des pages (au plus 3 secondes d'attente ; sinon la dernière version connue) */
+  var CLE_AGENDA = "wb_agenda_cache";
+  api.agendaPret = new Promise(function (ok) {
+    var fini = false, finir = function (lignes) { if (fini) return; fini = true; fusionnerAgenda(window.WB_EVENTS || (window.WB_EVENTS = []), lignes); ok(window.WB_EVENTS); };
+    setTimeout(function () { finir(lire(CLE_AGENDA, [])); }, 3000);
+    api.agenda().then(function (l) { ecrire(CLE_AGENDA, l); finir(l); }, function () { finir(lire(CLE_AGENDA, [])); });
+  });
 
   /* Utilisatrice connectée, partagée par toutes les pages */
   var courant = null, abonnes = [];

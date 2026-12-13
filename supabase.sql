@@ -115,6 +115,11 @@ create table if not exists womenbusiness.demandes (
 );
 create index if not exists demandes_date on womenbusiness.demandes (cree_le desc);
 
+-- Agenda modifiable dans l'outil de gestion : la fiche complète de l'événement (sinon, js/events.js fait foi)
+alter table womenbusiness.evenements add column if not exists donnees jsonb;
+alter table womenbusiness.evenements add column if not exists publie boolean not null default true;
+alter table womenbusiness.evenements add column if not exists maj_le timestamptz;
+
 -- Super administratrice : gère la structure du site (comptes du bureau, en-tête et signature, conseil d'administration)
 alter table womenbusiness.membres add column if not exists super_admin boolean not null default false;
 
@@ -524,7 +529,8 @@ begin
     values (e ->> 'id', left(coalesce(e ->> 'titre', ''), 200), left(e ->> 'debut', 16), left(coalesce(e ->> 'fin', ''), 16), left(coalesce(e ->> 'billetterie', ''), 500),
       nullif(e ->> 'tarifAdherente', '')::numeric, coalesce((e ->> 'gratuit')::boolean, false))
     on conflict (id) do update set titre = excluded.titre, debut = excluded.debut, fin = excluded.fin, billetterie = excluded.billetterie,
-      tarif_adherente = excluded.tarif_adherente, gratuit = excluded.gratuit;
+      tarif_adherente = excluded.tarif_adherente, gratuit = excluded.gratuit
+      where womenbusiness.evenements.donnees is null; -- un événement modifié dans l'outil de gestion n'est plus écrasé par js/events.js
   end loop;
   return '{"ok":true}'::jsonb;
 end $$;
@@ -1077,6 +1083,38 @@ begin
     insert into womenbusiness.partenaires (user_id, nom, telephone) values (uid, ent, tel) on conflict (user_id) do nothing;
   end if;
   return '{"ok":true}'::jsonb;
+end $$;
+
+-- ---------- Agenda ----------
+-- Le site part de js/events.js et applique par-dessus les événements créés ou modifiés dans l'outil.
+create or replace function womenbusiness.agenda() returns jsonb language sql stable security definer set search_path = womenbusiness, public as $$
+  select jsonb_build_object('agenda', coalesce(jsonb_agg(jsonb_build_object('id', id, 'publie', publie, 'donnees', donnees, 'majLe', maj_le) order by debut), '[]'))
+  from womenbusiness.evenements where donnees is not null $$;
+
+create or replace function womenbusiness.admin_evenement(d jsonb, publie boolean default true) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+#variable_conflict use_variable
+declare eid text; deb text; fn text; t jsonb; gratuit boolean; dn jsonb;
+begin
+  perform womenbusiness._exiger(array['admin']);
+  if jsonb_typeof(d) <> 'object' then perform womenbusiness._erreur('Format invalide.'); end if;
+  eid := coalesce(d ->> 'id', '');
+  if eid !~ '^[a-z0-9-]{2,60}$' then perform womenbusiness._erreur('Identifiant invalide (lettres minuscules, chiffres et tirets).'); end if;
+  if btrim(coalesce(d ->> 'titre', '')) = '' then perform womenbusiness._erreur('Donnez un titre à l''événement.'); end if;
+  deb := coalesce(d ->> 'debut', ''); fn := coalesce(nullif(d ->> 'fin', ''), deb);
+  if deb !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$' then perform womenbusiness._erreur('Indiquez la date et l''heure de début.'); end if;
+  if fn !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$' or fn < deb then perform womenbusiness._erreur('La fin doit être après le début.'); end if;
+  if length(d::text) > 100000 then perform womenbusiness._erreur('Fiche trop longue.'); end if;
+  perform womenbusiness._lien(d ->> 'billetterie');
+  t := coalesce(d -> 'tarifs', '{}');
+  gratuit := coalesce((t ->> 'gratuit')::boolean, false) or coalesce((t ->> 'surInvitation')::boolean, false);
+  dn := d - 'start' - 'end';
+  insert into womenbusiness.evenements as e (id, titre, debut, fin, billetterie, tarif_adherente, gratuit, donnees, publie, maj_le)
+  values (eid, left(d ->> 'titre', 200), deb, fn, womenbusiness._lien(d ->> 'billetterie'),
+    case when gratuit then null else nullif(t ->> 'adherente', '')::numeric end, gratuit, dn, coalesce(publie, true), now())
+  on conflict (id) do update set titre = excluded.titre, debut = excluded.debut, fin = excluded.fin, billetterie = excluded.billetterie,
+    tarif_adherente = excluded.tarif_adherente, gratuit = excluded.gratuit, donnees = excluded.donnees, publie = excluded.publie, maj_le = now();
+  return jsonb_build_object('ok', true, 'id', eid);
 end $$;
 
 -- ---------- Publications ----------

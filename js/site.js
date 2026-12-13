@@ -27,7 +27,8 @@
   var horaire = function (e) { return typeof e.horaires === "string" ? e.horaires : e.horaires === false ? "" : fmtHeure(e.start) + " à " + fmtHeure(e.end); };
   var heureDebut = function (e) { var h = horaire(e); return h ? h.split(" à ")[0] : ""; };
 
-  EVENTS.forEach(function (e) { e.start = toDate(e.debut); e.end = toDate(e.fin); });
+  var datesEvenements = function () { EVENTS.forEach(function (e) { e.start = toDate(e.debut); e.end = toDate(e.fin || e.debut); }); };
+  datesEvenements();
   NEWS.forEach(function (n) { n.d = toDate(n.date); });
   NEWS.sort(function (a, b) { return b.d - a.d; });
   /* Publications de l'outil de gestion (gestion.html) : ajoutées aux actualités du site */
@@ -597,10 +598,14 @@
   }, { threshold: 0.12 }) : null;
   function observeReveal() { $$(".reveal:not(.visible)").forEach(function (el) { if (revealObs) revealObs.observe(el); else el.classList.add("visible"); }); }
 
-  if (pages[PAGE]) pages[PAGE]();
-  observeReveal();
+  /* les pages s'affichent une fois l'agenda à jour (js/events.js + modifications de l'outil de gestion) */
+  var agendaPret = (window.WB_API && window.WB_API.agendaPret ? window.WB_API.agendaPret : Promise.resolve()).then(datesEvenements, function () {});
+  agendaPret.then(function () {
+    try { if (pages[PAGE]) pages[PAGE](); } catch (e) { console.error(e); }
+    observeReveal();
+  });
 
   /* API utilisée par extras.js (accessibilité, compte, Women'IA) */
   window.WB = { openModal: openModal, closeModal: closeModal, openEvent: openEvent, findEvent: findEvent, upcoming: upcoming,
-    fmtLong: fmtLong, fmtHeure: fmtHeure, quand: quand, horaire: horaire, fmtDate: fmtDate, tarifTexte: tarifTexte, esc: esc, isPast: isPast };
+    fmtLong: fmtLong, fmtHeure: fmtHeure, quand: quand, horaire: horaire, fmtDate: fmtDate, tarifTexte: tarifTexte, esc: esc, isPast: isPast, agendaPret: agendaPret };
 })();
