@@ -42,7 +42,7 @@
       user.role === "partenaire" ? "Gérez votre fiche et vos offres réservées aux adhérentes Women Business." :
       user.role === "admin" ? "Validez les adhésions et les partenaires, partagez les documents (supports, replays, kit, bilans, conventions), gérez les offres et la billetterie adhérente." :
       "Vos tarifs préférentiels, les offres de nos partenaires et de l'association.";
-    $("#espace-actions").innerHTML = user ? '<button class="btn btn-ghost btn-small" data-logout>Se déconnecter</button>' + (API.mode === "demo" ? '<button class="btn btn-ghost btn-small" data-switch>Changer de profil (démo)</button>' : "") :
+    $("#espace-actions").innerHTML = user ? (user.role === "admin" ? '<a class="btn btn-small" href="gestion.html">Outil de gestion</a>' : "") + '<button class="btn btn-ghost btn-small" data-logout>Se déconnecter</button>' + (API.mode === "demo" ? '<button class="btn btn-ghost btn-small" data-switch>Changer de profil (démo)</button>' : "") :
       '<button class="btn" data-open-account="connexion">Se connecter</button><button class="btn btn-ghost" data-open-account="creer">Créer mon compte</button>';
     document.title = (user ? ROLES[user.role] : "Mon espace") + " · Women Business";
   };
@@ -50,9 +50,9 @@
   /* ---------------- Onglets ---------------- */
   var definirOnglets = function () {
     if (!user) return [];
-    if (user.role === "partenaire") return [["fiche", "Ma fiche"], ["offres", "Mes offres"], ["evenements", "Mes événements"], ["docs", "Kit, bilans, convention"], ["reseau", "Le réseau"], ["achats", "Mes achats et avis"], ["infos", "Mon compte"]];
+    if (user.role === "partenaire") return [["fiche", "Ma fiche"], ["annonces", "Infos du bureau"], ["offres", "Mes offres"], ["evenements", "Mes événements"], ["docs", "Kit, bilans, convention"], ["reseau", "Le réseau"], ["achats", "Mes achats et avis"], ["infos", "Mon compte"]];
     if (user.role === "admin") return [["membres", "Adhésions"], ["messages", "Messages reçus"], ["pointage", "Accueil et pointage"], ["partenaires", "Partenaires"], ["participations", "Participations et avis"], ["docs", "Documents"], ["secteurs", "Secteurs"], ["asso", "Offres de l'association"], ["billets", "Billetterie adhérente"], ["reseau", "Vue adhérente"], ["infos", "Mon compte"]];
-    return [["accueil", "Mon adhésion"], ["reseau", "Offres et partenaires"], ["annuaire", "Annuaire des membres"], ["docs", "Supports et replays"], ["billets", "Mes tarifs événements"], ["achats", "Mes achats et avis"], ["infos", "Ma fiche"]];
+    return [["accueil", "Mon adhésion"], ["annonces", "Infos du bureau"], ["reseau", "Offres et partenaires"], ["annuaire", "Annuaire des membres"], ["docs", "Supports et replays"], ["billets", "Mes tarifs événements"], ["achats", "Mes achats et avis"], ["infos", "Ma fiche"]];
   };
   var afficher = function (id) {
     onglet = id;
@@ -109,6 +109,23 @@
   var prochain = function () {
     var n = WB.upcoming()[0];
     return n ? "<p><b>" + esc(n.titre) + "</b><br>" + esc(WB.quand(n)) + '</p><button class="btn btn-ghost btn-small" data-event="' + n.id + '">Programme et billets</button>' : "<p>Le programme arrive bientôt.</p>";
+  };
+
+  /* Publications du bureau adressées aux adhérentes ou aux partenaires (outil de gestion) */
+  VUES.annonces = function () {
+    API.mesPublications().then(function (l) {
+      if (!l.length) {
+        contenu.innerHTML = vide(user.role === "adherente" && !user.adhesionActive ? "Les informations du bureau sont réservées aux adhérentes à jour de leur cotisation." : "Pas de nouvelle information du bureau pour le moment.");
+        return;
+      }
+      contenu.innerHTML = '<div class="annonces">' + l.map(function (p) {
+        var lignes = String(p.contenu || "").split(/\n+/).filter(function (x) { return x.trim(); });
+        return '<article class="annonce">' + (p.image ? '<img src="' + esc(p.image) + '" alt="">' : "") + "<div>" +
+          '<p class="small-muted"><span class="pill">' + esc(p.categorie) + "</span> " + esc(dateFr(p.date)) + "</p><h3>" + esc(p.titre) + "</h3>" +
+          (p.resume ? "<p><b>" + esc(p.resume) + "</b></p>" : "") + lignes.slice(0, 3).map(function (x) { return "<p>" + esc(x.replace(/^(## |- )/, "")) + "</p>"; }).join("") +
+          '<a class="btn btn-ghost btn-small" href="article.html?id=' + encodeURIComponent(p.id) + '">Lire en entier</a></div></article>';
+      }).join("") + "</div>";
+    }).catch(erreur());
   };
 
   /* Annuaire des partenaires et offres (adhérentes, partenaires publiés, bureau) */

@@ -2,5 +2,6 @@ User-agent: *
 Allow: /
 Disallow: /espace.html
 Disallow: /verifier.html
+Disallow: /gestion.html
 
 Sitemap: https://women-business971.fr/sitemap.xml

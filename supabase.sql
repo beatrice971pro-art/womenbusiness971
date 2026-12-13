@@ -115,9 +115,36 @@ create table if not exists womenbusiness.demandes (
 );
 create index if not exists demandes_date on womenbusiness.demandes (cree_le desc);
 
+-- Super administratrice : gère la structure du site (comptes du bureau, en-tête et signature, conseil d'administration)
+alter table womenbusiness.membres add column if not exists super_admin boolean not null default false;
+
+-- Publications de l'outil de gestion, avec leur public : tout le site, adhérentes, partenaires
+create table if not exists womenbusiness.publications (
+  id bigserial primary key,
+  titre text not null, categorie text not null default 'Actualité', resume text not null default '',
+  contenu text not null default '', image text not null default '',
+  public_site boolean not null default true, adherentes boolean not null default false, partenaires boolean not null default false,
+  a_la_une boolean not null default false, publie boolean not null default true,
+  debut timestamptz, fin timestamptz,
+  auteur uuid references womenbusiness.membres(user_id) on delete set null,
+  cree_le timestamptz not null default now(), maj_le timestamptz not null default now()
+);
+-- Courriers et documents types préparés par le bureau
+create table if not exists womenbusiness.courriers (
+  id bigserial primary key,
+  modele text not null default 'libre', titre text not null default '', donnees jsonb not null default '{}',
+  auteur uuid references womenbusiness.membres(user_id) on delete set null,
+  cree_le timestamptz not null default now(), maj_le timestamptz not null default now()
+);
+-- Réglages de structure (en-tête, signature, conseil d'administration, commissions)
+create table if not exists womenbusiness.parametres (
+  cle text primary key check (cle in ('association','conseil','commissions')),
+  valeur jsonb not null default '{}', maj_le timestamptz not null default now()
+);
+
 -- Personne ne lit ni n'écrit les tables directement : tout passe par les fonctions.
 do $$ declare t text; begin
-  foreach t in array array['membres','partenaires','offres','billetterie','documents','secteurs','evenements','achats','dons','avis','evenements_partenaires','demandes'] loop
+  foreach t in array array['membres','partenaires','offres','billetterie','documents','secteurs','evenements','achats','dons','avis','evenements_partenaires','demandes','publications','courriers','parametres'] loop
     execute format('alter table womenbusiness.%I enable row level security', t);
     execute format('revoke all on womenbusiness.%I from anon, authenticated', t);
   end loop;
@@ -190,7 +217,7 @@ begin
     'adhesionDebut', womenbusiness._jour(m.adhesion_debut), 'adhesionFin', womenbusiness._jour(m.adhesion_fin),
     'adhesionActive', womenbusiness._actif(m), 'annuaire', m.annuaire, 'activite', m.activite, 'presentation', m.presentation,
     'ville', m.ville, 'site', m.site, 'instagram', m.instagram, 'pseudo', m.pseudo, 'secteurs', to_jsonb(m.secteurs),
-    'affichage', womenbusiness._affichage(m), 'emailConfirme', coalesce(conf, false),
+    'affichage', womenbusiness._affichage(m), 'emailConfirme', coalesce(conf, false), 'superAdmin', m.role = 'admin' and m.super_admin,
     'carteJeton', case when m.role = 'adherente' then m.carte_jeton end);
   if m.role = 'partenaire' then
     p := p || jsonb_build_object('partenaire', (select to_jsonb(x) - 'user_id' || jsonb_build_object('utilisateur_id', x.user_id) from womenbusiness.partenaires x where x.user_id = m.user_id));
@@ -434,7 +461,8 @@ begin
     'utilisateurs', (select coalesce(jsonb_agg(jsonb_build_object('id', m.user_id, 'email', m.email, 'role', m.role, 'prenom', m.prenom, 'nom', m.nom,
         'telephone', m.telephone, 'entreprise', m.entreprise, 'adhesion', m.adhesion, 'formule', m.formule,
         'adhesionDebut', womenbusiness._jour(m.adhesion_debut), 'adhesionFin', womenbusiness._jour(m.adhesion_fin), 'annuaire', m.annuaire,
-        'emailConfirme', u.email_confirmed_at is not null, 'creeLe', m.cree_le) order by m.cree_le desc), '[]')
+        'emailConfirme', u.email_confirmed_at is not null, 'creeLe', m.cree_le,
+        'superAdmin', m.role = 'admin' and m.super_admin, 'derniereConnexion', u.last_sign_in_at) order by m.cree_le desc), '[]')
       from womenbusiness.membres m left join auth.users u on u.id = m.user_id),
     'evenementsPartenaires', (select coalesce(jsonb_agg(to_jsonb(e) || jsonb_build_object('partenaire', p.nom) order by e.statut = 'en_attente' desc, e.debut desc), '[]')
       from womenbusiness.evenements_partenaires e join womenbusiness.partenaires p on p.id = e.partenaire_id),
@@ -950,12 +978,276 @@ begin
   return '{"ok":true}'::jsonb;
 end $$;
 
+-- ---------- Outil de gestion (gestion.html) ----------
+-- Deux niveaux pour le bureau :
+--  · administratrice (role = 'admin') : publications, adhérentes, partenaires, documents, courriers ;
+--  · super administratrice (role = 'admin' et super_admin) : en plus, la structure du site
+--    (comptes du bureau, en-tête et signature des courriers, conseil d'administration, commissions).
+create or replace function womenbusiness._super() returns womenbusiness.membres
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres;
+begin
+  m := womenbusiness._exiger(array['admin']);
+  if not m.super_admin then perform womenbusiness._erreur('Réservé à la super administratrice.'); end if;
+  return m;
+end $$;
+
+-- Une administratrice gère les adhérentes et les partenaires ; seule la super administratrice gère les comptes du bureau.
+create or replace function womenbusiness._peut_gerer(moi womenbusiness.membres, cible womenbusiness.membres, nouveau text default null) returns void
+language plpgsql as $$
+begin
+  if moi.super_admin then return; end if;
+  if cible.role = 'admin' or nouveau = 'admin' then
+    perform womenbusiness._erreur('Seule la super administratrice peut gérer les comptes du bureau.');
+  end if;
+end $$;
+
+-- Changer le profil d'une personne : d = { role: adherente | partenaire | admin, superAdmin: true/false }
+create or replace function womenbusiness.admin_role(uid uuid, d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; c womenbusiness.membres; r text; sup boolean;
+begin
+  m := womenbusiness._exiger(array['admin']);
+  r := d ->> 'role';
+  if coalesce(r, '') not in ('adherente','partenaire','admin') then perform womenbusiness._erreur('Profil inconnu.'); end if;
+  select * into c from womenbusiness.membres where user_id = uid;
+  if c.user_id is null then perform womenbusiness._erreur('Compte introuvable.'); end if;
+  perform womenbusiness._peut_gerer(m, c, r);
+  sup := r = 'admin' and coalesce((d ->> 'superAdmin')::boolean, false);
+  if c.user_id = m.user_id and (r <> 'admin' or (m.super_admin and not sup)) then
+    perform womenbusiness._erreur('Vous ne pouvez pas retirer vos propres droits : demandez à une autre super administratrice.');
+  end if;
+  update womenbusiness.membres set role = r, super_admin = sup where user_id = uid;
+  if r = 'partenaire' then
+    insert into womenbusiness.partenaires (user_id, nom, telephone) values (uid, c.entreprise, c.telephone) on conflict (user_id) do nothing;
+  elsif c.role = 'partenaire' then
+    update womenbusiness.partenaires set statut = 'masque' where user_id = uid; -- la fiche n'est plus affichée
+  end if;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- Retirer l'accès au site (l'identifiant de connexion reste : il peut servir à un autre site du projet)
+create or replace function womenbusiness.admin_retirer(uid uuid) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; c womenbusiness.membres;
+begin
+  m := womenbusiness._exiger(array['admin']);
+  select * into c from womenbusiness.membres where user_id = uid;
+  if c.user_id is null then perform womenbusiness._erreur('Compte introuvable.'); end if;
+  if c.user_id = m.user_id then perform womenbusiness._erreur('Vous ne pouvez pas retirer votre propre accès.'); end if;
+  perform womenbusiness._peut_gerer(m, c);
+  delete from womenbusiness.membres where user_id = uid;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- Appelée UNIQUEMENT par la fonction Edge « womenbusiness-comptes » (clé de service) :
+-- vérifie les droits de la personne connectée, puis enregistre le compte créé.
+create or replace function womenbusiness.gestion_compte(appelant uuid, action text, d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; c womenbusiness.membres; r text; em text; uid uuid; ent text; tel text;
+begin
+  select * into m from womenbusiness.membres where user_id = appelant;
+  if m.user_id is null or m.role <> 'admin' then perform womenbusiness._erreur('Réservé au bureau.'); end if;
+  if action = 'mdp' then
+    select * into c from womenbusiness.membres where user_id = nullif(d ->> 'uid', '')::uuid;
+    if c.user_id is null then perform womenbusiness._erreur('Compte introuvable.'); end if;
+    perform womenbusiness._peut_gerer(m, c);
+    return '{"ok":true}'::jsonb;
+  end if;
+  if action not in ('preparer','creer') then perform womenbusiness._erreur('Action inconnue.'); end if;
+  r := d ->> 'role'; em := lower(btrim(coalesce(d ->> 'email', '')));
+  if coalesce(r, '') not in ('adherente','partenaire','admin') then perform womenbusiness._erreur('Profil inconnu.'); end if;
+  if r = 'admin' and not m.super_admin then perform womenbusiness._erreur('Seule la super administratrice peut créer un compte du bureau.'); end if;
+  if not womenbusiness._email_ok(em) then perform womenbusiness._erreur('Adresse e-mail invalide.'); end if;
+  if womenbusiness._txt(d, 'prenom', 80) = '' then perform womenbusiness._erreur('Indiquez le prénom.'); end if;
+  if action = 'preparer' then
+    select id into uid from auth.users where lower(email) = em limit 1;
+    if uid is not null and exists (select 1 from womenbusiness.membres where user_id = uid) then
+      perform womenbusiness._erreur('Cette personne a déjà un compte Women Business : changez son profil dans la liste.');
+    end if;
+    return jsonb_build_object('existant', uid);
+  end if;
+  uid := nullif(d ->> 'uid', '')::uuid;
+  if uid is null or not exists (select 1 from auth.users where id = uid and lower(email) = em) then perform womenbusiness._erreur('Identifiant introuvable.'); end if;
+  ent := womenbusiness._txt(d, 'entreprise', 120); tel := womenbusiness._txt(d, 'telephone', 30);
+  insert into womenbusiness.membres (user_id, email, role, super_admin, prenom, nom, telephone, entreprise)
+  values (uid, em, r, r = 'admin' and m.super_admin and coalesce((d ->> 'superAdmin')::boolean, false),
+          womenbusiness._txt(d, 'prenom', 80), womenbusiness._txt(d, 'nom', 80), tel, ent);
+  if r = 'partenaire' then
+    insert into womenbusiness.partenaires (user_id, nom, telephone) values (uid, ent, tel) on conflict (user_id) do nothing;
+  end if;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- ---------- Publications ----------
+create or replace function womenbusiness._pub(p womenbusiness.publications, complet boolean default true) returns jsonb language sql stable as $$
+  select jsonb_build_object('id', 'p' || p.id, 'num', p.id, 'titre', p.titre, 'categorie', p.categorie, 'resume', p.resume,
+    'contenu', case when complet then p.contenu else '' end, 'image', p.image,
+    'date', to_char(coalesce(p.debut, p.cree_le) at time zone 'America/Guadeloupe', 'YYYY-MM-DD'),
+    'publicSite', p.public_site, 'adherentes', p.adherentes, 'partenaires', p.partenaires,
+    'aLaUne', p.a_la_une, 'publie', p.publie, 'debut', p.debut, 'fin', p.fin, 'creeLe', p.cree_le, 'majLe', p.maj_le) $$;
+create or replace function womenbusiness._pub_en_ligne(p womenbusiness.publications) returns boolean language sql stable as
+$$ select p.publie and (p.debut is null or p.debut <= now()) and (p.fin is null or p.fin > now()) $$;
+-- La personne connectée (ou la visiteuse, m vide) peut-elle lire cette publication ?
+create or replace function womenbusiness._pub_pour(p womenbusiness.publications, m womenbusiness.membres) returns boolean language sql stable as $$
+  select p.public_site or (m.user_id is not null and (m.role = 'admin'
+    or (p.partenaires and m.role = 'partenaire')
+    or (p.adherentes and m.role = 'adherente' and womenbusiness._actif(m)))) $$;
+
+-- Pour les pages publiques (actualités, accueil)
+create or replace function womenbusiness.publications_publiques() returns jsonb language sql stable security definer set search_path = womenbusiness, public as $$
+  select jsonb_build_object('publications', coalesce(jsonb_agg(womenbusiness._pub(p, false) order by coalesce(p.debut, p.cree_le) desc), '[]'))
+  from (select * from womenbusiness.publications p where p.public_site and womenbusiness._pub_en_ligne(p) order by coalesce(p.debut, p.cree_le) desc limit 30) p $$;
+
+create or replace function womenbusiness.publication(pid bigint) returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+declare p womenbusiness.publications; m womenbusiness.membres;
+begin
+  select * into p from womenbusiness.publications where id = pid;
+  m := womenbusiness._moi();
+  if p.id is null or not (womenbusiness._pub_en_ligne(p) or coalesce(m.role, '') = 'admin') or not womenbusiness._pub_pour(p, m) then
+    perform womenbusiness._erreur('Publication introuvable ou réservée aux membres.');
+  end if;
+  return jsonb_build_object('publication', womenbusiness._pub(p));
+end $$;
+
+-- Pour Mon espace : les publications adressées à mon profil
+create or replace function womenbusiness.mes_publications() returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres;
+begin
+  m := womenbusiness._exiger();
+  return jsonb_build_object('publications', (select coalesce(jsonb_agg(womenbusiness._pub(p) order by coalesce(p.debut, p.cree_le) desc), '[]')
+    from womenbusiness.publications p where womenbusiness._pub_en_ligne(p) and (
+      (p.adherentes and m.role = 'adherente' and womenbusiness._actif(m)) or (p.partenaires and m.role = 'partenaire')
+      or (m.role = 'admin' and (p.adherentes or p.partenaires)))));
+end $$;
+
+create or replace function womenbusiness.admin_publications() returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  return jsonb_build_object('publications', (select coalesce(jsonb_agg(womenbusiness._pub(p) order by p.cree_le desc), '[]') from womenbusiness.publications p));
+end $$;
+
+create or replace function womenbusiness.enregistrer_publication(d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; r womenbusiness.publications; pid bigint; img text; deb timestamptz; fn timestamptz;
+begin
+  m := womenbusiness._exiger(array['admin']);
+  pid := nullif(d ->> 'num', '')::bigint;
+  img := coalesce(d ->> 'image', '');
+  if img <> '' and not (img ~ '^data:image/(jpeg|png|webp);base64,' or img ~ '^https://' or img ~ '^img/[a-z0-9._-]+$') then perform womenbusiness._erreur('Image non reconnue.'); end if;
+  if length(img) > 900000 then perform womenbusiness._erreur('Photo trop lourde : choisissez une image plus petite.'); end if;
+  if coalesce(d ->> 'debut', '') <> '' then
+    if (d ->> 'debut') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}' then perform womenbusiness._erreur('Date de début invalide.'); end if;
+    deb := (d ->> 'debut')::timestamptz;
+  end if;
+  if coalesce(d ->> 'fin', '') <> '' then
+    if (d ->> 'fin') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}' then perform womenbusiness._erreur('Date de fin invalide.'); end if;
+    fn := (d ->> 'fin')::timestamptz;
+  end if;
+  if deb is not null and fn is not null and fn <= deb then perform womenbusiness._erreur('La fin doit être après le début.'); end if;
+  if womenbusiness._txt(d, 'titre', 160) = '' then perform womenbusiness._erreur('Donnez un titre à la publication.'); end if;
+  if not (coalesce((d ->> 'publicSite')::boolean, false) or coalesce((d ->> 'adherentes')::boolean, false) or coalesce((d ->> 'partenaires')::boolean, false)) then
+    perform womenbusiness._erreur('Cochez au moins un public : tout le site, les adhérentes ou les partenaires.');
+  end if;
+  if pid is null then
+    insert into womenbusiness.publications (titre, auteur) values ('-', m.user_id) returning id into pid;
+  elsif not exists (select 1 from womenbusiness.publications where id = pid) then
+    perform womenbusiness._erreur('Publication introuvable.');
+  end if;
+  update womenbusiness.publications set
+    titre = womenbusiness._txt(d, 'titre', 160), categorie = coalesce(nullif(womenbusiness._txt(d, 'categorie', 40), ''), 'Actualité'),
+    resume = womenbusiness._txt(d, 'resume', 400), contenu = left(coalesce(d ->> 'contenu', ''), 20000), image = img,
+    public_site = coalesce((d ->> 'publicSite')::boolean, false), adherentes = coalesce((d ->> 'adherentes')::boolean, false),
+    partenaires = coalesce((d ->> 'partenaires')::boolean, false), a_la_une = coalesce((d ->> 'aLaUne')::boolean, false),
+    publie = coalesce((d ->> 'publie')::boolean, true), debut = deb, fin = fn, maj_le = now()
+  where id = pid returning * into r;
+  return jsonb_build_object('publication', womenbusiness._pub(r));
+end $$;
+
+create or replace function womenbusiness.supprimer_publication(pid bigint) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  delete from womenbusiness.publications where id = pid;
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- ---------- Structure : en-tête, signature, conseil d'administration, commissions ----------
+create or replace function womenbusiness.parametres_publics() returns jsonb language sql stable security definer set search_path = womenbusiness, public as $$
+  select jsonb_build_object(
+    'association', coalesce((select valeur - 'signature' from womenbusiness.parametres where cle = 'association'), '{}'),
+    'conseil', (select valeur from womenbusiness.parametres where cle = 'conseil'),
+    'commissions', (select valeur from womenbusiness.parametres where cle = 'commissions')) $$;
+
+create or replace function womenbusiness.admin_parametres() returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  return jsonb_build_object(
+    'association', coalesce((select valeur from womenbusiness.parametres where cle = 'association'), '{}'),
+    'conseil', (select valeur from womenbusiness.parametres where cle = 'conseil'),
+    'commissions', (select valeur from womenbusiness.parametres where cle = 'commissions'));
+end $$;
+
+create or replace function womenbusiness.maj_parametre(cle text, valeur jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+#variable_conflict use_column
+declare k text := maj_parametre.cle; v jsonb := maj_parametre.valeur;
+begin
+  perform womenbusiness._super();
+  if k not in ('association','conseil','commissions') then perform womenbusiness._erreur('Réglage inconnu.'); end if;
+  if k = 'association' and jsonb_typeof(v) <> 'object' then perform womenbusiness._erreur('Format invalide.'); end if;
+  if k <> 'association' and jsonb_typeof(v) <> 'array' then perform womenbusiness._erreur('Format invalide.'); end if;
+  if length(v::text) > 4000000 then perform womenbusiness._erreur('Trop lourd : réduisez la taille des photos.'); end if;
+  insert into womenbusiness.parametres (cle, valeur, maj_le) values (k, v, now())
+  on conflict (cle) do update set valeur = excluded.valeur, maj_le = now();
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- ---------- Courriers et documents types ----------
+create or replace function womenbusiness.courriers() returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  return jsonb_build_object('courriers', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'modele', c.modele, 'titre', c.titre, 'donnees', c.donnees,
+      'creeLe', c.cree_le, 'majLe', c.maj_le, 'auteur', btrim(coalesce(m.prenom, '') || ' ' || coalesce(m.nom, ''))) order by c.maj_le desc), '[]')
+    from womenbusiness.courriers c left join womenbusiness.membres m on m.user_id = c.auteur));
+end $$;
+
+create or replace function womenbusiness.enregistrer_courrier(d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; cid bigint;
+begin
+  m := womenbusiness._exiger(array['admin']);
+  cid := nullif(d ->> 'id', '')::bigint;
+  if jsonb_typeof(coalesce(d -> 'donnees', '{}')) <> 'object' or length(coalesce(d -> 'donnees', '{}')::text) > 200000 then perform womenbusiness._erreur('Courrier trop long.'); end if;
+  if cid is null then
+    insert into womenbusiness.courriers (modele, auteur) values ('libre', m.user_id) returning id into cid;
+  elsif not exists (select 1 from womenbusiness.courriers where id = cid) then
+    perform womenbusiness._erreur('Courrier introuvable.');
+  end if;
+  update womenbusiness.courriers set modele = coalesce(nullif(womenbusiness._txt(d, 'modele', 40), ''), 'libre'),
+    titre = womenbusiness._txt(d, 'titre', 200), donnees = coalesce(d -> 'donnees', '{}'), maj_le = now() where id = cid;
+  return jsonb_build_object('ok', true, 'id', cid);
+end $$;
+
+create or replace function womenbusiness.supprimer_courrier(cid bigint) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  delete from womenbusiness.courriers where id = cid;
+  return '{"ok":true}'::jsonb;
+end $$;
+
 -- ---------- Droits d'exécution ----------
--- Fonctions internes (nom commençant par _) et notification HelloAsso : pas appelables depuis le site
+-- Fonctions internes (nom commençant par _), notification HelloAsso et création de comptes : pas appelables depuis le site
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'womenbusiness' loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
-    if left(f.proname, 1) <> '_' and f.proname <> 'helloasso' then
+    if left(f.proname, 1) <> '_' and f.proname not in ('helloasso', 'gestion_compte') then
       execute format('grant execute on function %s to anon, authenticated', f.sig);
     end if;
     execute format('grant execute on function %s to service_role', f.sig);

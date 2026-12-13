@@ -20,13 +20,15 @@ Une personne peut utiliser le même e-mail et le même mot de passe sur les deux
 |---|---|
 | `index.html`, `association.html`, `agenda.html`, `actualites.html`, `article.html`, `partenaires.html`, `adherer.html`, `contact.html` | les pages publiques |
 | `espace.html` | **Mon espace** : adhérentes, partenaires et bureau (connexion par e-mail + mot de passe) |
+| `gestion.html` | **l'outil de gestion** du bureau : publications, utilisatrices et profils, mise à disposition, courriers et documents types, structure du site |
 | `verifier.html` | la page qui s'ouvre quand on scanne une carte d'adhérente ou un billet (QR code) |
 | `js/config.js` | **les réglages** : connexion à Supabase (déjà remplie), coordonnées, lien de don |
 | `js/events.js` | **l'agenda** : dates, lieux, tarifs, liens HelloAsso au tarif normal |
 | `js/news.js` | les actualités |
 | `supabase.sql` | l'espace `womenbusiness` dans la base : à coller dans Supabase (on peut le relancer après chaque mise à jour, rien n'est effacé) |
 | `supabase/functions/womenbusiness-helloasso` | la fonction serveur qui reçoit les paiements HelloAsso |
-| `.github/workflows/` | l'installation automatique de cette fonction depuis GitHub |
+| `supabase/functions/womenbusiness-comptes` | la fonction serveur qui crée les comptes et change les mots de passe depuis l'outil de gestion |
+| `.github/workflows/` | l'installation automatique de ces fonctions depuis GitHub |
 | `CNAME` | le nom de domaine pour GitHub (ne pas supprimer) |
 | `css/`, `img/`, `js/` (autres fichiers), `js/vendor/` | ne pas toucher (styles, images, programmes, bibliothèques) |
 
@@ -191,10 +193,50 @@ https://oyrheihunysjkfgtisle.supabase.co/functions/v1/womenbusiness-helloasso?cl
 
 ---
 
+## L'outil de gestion (gestion.html)
+
+Adresse : **https://women-business971.fr/gestion.html** (bouton **Outil de gestion** dans *Mon espace* pour le bureau). On s'y connecte avec son compte du site.
+
+**Deux niveaux d'accès :**
+
+| | Administratrice (ex. Johana) | Super administratrice (vous) |
+|---|---|---|
+| Tableau de bord, publications, mise à disposition, courriers et documents types | oui | oui |
+| Créer des comptes adhérentes et partenaires, changer leur profil ou leur mot de passe, retirer leur accès | oui | oui |
+| Créer, nommer ou retirer une administratrice ou une super administratrice | non | oui |
+| **Structure du site** : en-tête et signature des courriers (SIRET, RNA, logo), conseil d'administration, commissions | non | oui |
+
+Les droits sont vérifiés par la base de données : même en bricolant la page, une administratrice ne peut pas dépasser ses droits. Personne ne peut s'enlever ses propres droits (pour éviter de se retrouver sans super administratrice).
+
+**Installation (une seule fois, 5 minutes) :**
+
+**O1.** Supabase → **SQL Editor** → *New query* → coller **tout** `supabase.sql` (version à jour) → **Run**. Rien n'est effacé.
+
+**O2. Vous rendre super administratrice** : *SQL Editor* → *New query* → coller, avec **votre** e-mail → **Run** :
+```sql
+update womenbusiness.membres set role = 'admin', super_admin = true where email = 'VOTRE-EMAIL';
+```
+Vérifier (doit afficher votre ligne avec `true`) :
+```sql
+select prenom, email, role, super_admin from womenbusiness.membres where role = 'admin';
+```
+Ensuite, les autres rôles se donnent depuis l'outil (*Utilisatrices et profils*), plus besoin de Supabase.
+
+**O3. La fonction de création de comptes** s'installe toute seule : le fichier est sur `main`, l'action GitHub **Fonctions Supabase** l'envoie. Vérifier dans Supabase → **Edge Functions** : `womenbusiness-comptes` apparaît à côté de `womenbusiness-helloasso`. Sinon : onglet **Actions** → **Fonctions Supabase** → **Run workflow** (comme à l'étape F3). Aucun secret à ajouter : Supabase lui fournit sa clé lui-même.
+
+**Ce que contient l'outil :**
+- **Publications** : titre, texte, photo, et des cases à cocher pour choisir le public : *tout le site* (page Actualités, et « à la une » sur l'accueil si coché), *les adhérentes* et/ou *les partenaires* (onglet *Infos du bureau* de leur espace). Mise en ligne et retrait programmables, brouillons.
+- **Utilisatrices et profils** : créer un compte avec un mot de passe provisoire (la personne le change ensuite dans *Mon espace*), changer le profil (adhérente, partenaire, administratrice, super administratrice), nouveau mot de passe, retirer l'accès. Si l'adresse a déjà un identifiant sur un autre site du projet (par exemple l'outil du restaurant), il est réutilisé et son mot de passe ne change pas.
+- **Mise à disposition** : documents et liens (Drive, YouTube…) pour les adhérentes, les partenaires ou un partenaire précis.
+- **Courriers et documents types** : courrier libre, demande de subvention, attestation d'adhésion, attestation de participation, attestation de don, convention de partenariat, convocation à l'assemblée générale, lettre de remerciement. Aperçu en direct, puis **Imprimer ou enregistrer en PDF** (dans la fenêtre d'impression, choisir « Enregistrer au format PDF »). Les courriers enregistrés sont partagés par tout le bureau.
+- **Structure du site** (super administratrice) : en-tête des courriers, signature scannée (visible uniquement par le bureau, jamais sur le site public), conseil d'administration (photo, fonction, mantra, présentation) et commissions : la page *L'association* se met à jour toute seule.
+
+Le pointage à l'entrée, la validation des adhésions et des partenaires, la billetterie adhérente et les messages reçus restent dans *Mon espace* (le tableau de bord de l'outil y renvoie).
+
 ## Au quotidien
 
 - **L'agenda** : modifier `js/events.js` sur GitHub. La base reçoit la nouvelle version automatiquement dès qu'une personne du bureau ouvre *Mon espace*.
-- **Les actualités** : `js/news.js`.
+- **Les actualités** : depuis l'outil de gestion (*Publications*). Les tout premiers articles restent dans `js/news.js`.
 - **Les formulaires du site** (adhésion, inscription, contact, partenariat, candidature aux Awards, lettre d'information) arrivent dans *Mon espace › Messages reçus* : « Répondre » ouvre un e-mail, « Traité » les range.
 - **Le bureau** fait tout depuis *Mon espace* : adhésions, partenaires et leurs événements, participations et avis, accueil et pointage (scan des billets), documents, secteurs, offres, billetterie adhérente.
 - **Après une mise à jour du site** contenant un nouveau `supabase.sql` : le recoller dans *SQL Editor → Run* (rien n'est effacé).
@@ -211,6 +253,8 @@ https://oyrheihunysjkfgtisle.supabase.co/functions/v1/womenbusiness-helloasso?cl
 | Le lien de l'e-mail mène à la page du restaurant | adresse non autorisée | étape **S5** |
 | « Les inscriptions sont fermées » | inscriptions désactivées | étape **S4** |
 | Le bureau ne voit pas les onglets du bureau | rôle pas encore donné | étape **S8** |
+| « La fonction womenbusiness-comptes n'est pas encore installée » en créant un compte | fonction pas encore envoyée | étape **O3** |
+| « Structure du site » n'apparaît pas dans l'outil | vous n'êtes pas encore super administratrice | étape **O2** |
 | « Fonctions Supabase » n'apparaît pas dans l'onglet *Actions* | les fichiers ne sont pas encore sur `main` | étape **G1** |
 | Les paiements HelloAsso n'apparaissent pas | fonction, clé ou adresse de notification | étapes **F3** à **F5** (Supabase → *Edge Functions → womenbusiness-helloasso → Logs*) |
 | La caméra ne s'ouvre pas pour le pointage | site pas encore en HTTPS | étape **D4** ; en attendant, saisir le code du billet à la main |
