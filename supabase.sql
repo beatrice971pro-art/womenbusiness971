@@ -153,9 +153,17 @@ create table if not exists womenbusiness.fichiers (
 );
 alter table womenbusiness.documents add column if not exists fichier_id bigint references womenbusiness.fichiers(id) on delete set null;
 
+-- Annuaire des partenaires à solliciter (structures, enseignes, institutions) : réservé au bureau, jamais affiché sur le site
+create table if not exists womenbusiness.annuaire_partenaires (
+  id text primary key, nom text not null, categorie text not null default '', contact text not null default '', fonction text not null default '',
+  telephone text not null default '', email text not null default '', adresse text not null default '', soutien text not null default '',
+  statut text not null default 'Nouveau – à solliciter', date_contact date, suite text not null default '', observations text not null default '',
+  cree_le timestamptz not null default now(), maj_le timestamptz not null default now()
+);
+
 -- Personne ne lit ni n'écrit les tables directement : tout passe par les fonctions.
 do $$ declare t text; begin
-  foreach t in array array['membres','partenaires','offres','billetterie','documents','secteurs','evenements','achats','dons','avis','evenements_partenaires','demandes','publications','courriers','parametres','fichiers'] loop
+  foreach t in array array['membres','partenaires','offres','billetterie','documents','secteurs','evenements','achats','dons','avis','evenements_partenaires','demandes','publications','courriers','parametres','fichiers','annuaire_partenaires'] loop
     execute format('alter table womenbusiness.%I enable row level security', t);
     execute format('revoke all on womenbusiness.%I from anon, authenticated', t);
   end loop;
@@ -1502,6 +1510,7 @@ begin
     when 'evenements_partenaires' then 'Événement de partenaire' when 'secteurs' then 'Secteur d''activité'
     when 'billetterie' then 'Lien de billetterie' when 'achats' then 'Billet ou cotisation' when 'dons' then 'Don'
     when 'avis' then 'Avis' when 'demandes' then 'Formulaire du site' when 'parametres' then 'Structure du site'
+    when 'annuaire_partenaires' then 'Fiche de l''annuaire'
     else t end;
   cib := coalesce(nullif(r ->> 'titre', ''), nullif(r ->> 'nom', ''), nullif(r ->> 'libelle', ''), '');
   if t = 'parametres' then cib := case r ->> 'cle' when 'association' then 'En-tête et signature des courriers' when 'conseil' then 'Conseil d''administration' when 'commissions' then 'Bureau et commissions' else r ->> 'cle' end; end if;
@@ -1514,6 +1523,10 @@ begin
     if r ->> 'source' = 'helloasso' then sans := 'HelloAsso'; end if;
   end if;
   if t = 'avis' then cib := r ->> 'evenement'; end if;
+  if t = 'annuaire_partenaires' then
+    if auth.uid() is null then return null; end if; -- import des fiches de départ depuis Supabase : pas de trace
+    cib := concat_ws(' · ', nullif(r ->> 'nom', ''), nullif(r ->> 'contact', ''));
+  end if;
   if t = 'demandes' then
     cib := case r ->> 'type' when 'adhesion' then 'Demande d''adhésion' when 'inscription' then 'Inscription à un événement' when 'contact' then 'Message de contact'
       when 'partenariat' then 'Demande de partenariat' when 'candidature' then 'Candidature aux Awards' when 'newsletter' then 'Lettre d''information' else r ->> 'type' end
@@ -1531,7 +1544,7 @@ begin
     if t = 'demandes' and ch = 'traité' then verbe := case when (n ->> 'traite')::boolean then 'marqué traité' else 'marqué à traiter' end; det := ''; end if;
   end if;
   -- accord au féminin pour les mots féminins
-  if nom in ('Publication', 'Fiche partenaire', 'Offre') then
+  if nom in ('Publication', 'Fiche partenaire', 'Offre', 'Fiche de l''annuaire') then
     verbe := regexp_replace(regexp_replace(verbe, '^(\S*é)(\s|$)', '\1e\2'), '^mis en ligne$', 'mise en ligne');
   end if;
   perform womenbusiness._journal('action', nom || ' ' || verbe, cib, det, sans);
@@ -1540,7 +1553,7 @@ end $$;
 
 do $$ declare t text; begin
   foreach t in array array['membres','partenaires','offres','billetterie','documents','secteurs','evenements','achats','dons','avis',
-                           'evenements_partenaires','demandes','publications','courriers','parametres'] loop
+                           'evenements_partenaires','demandes','publications','courriers','parametres','annuaire_partenaires'] loop
     execute format('drop trigger if exists journal on womenbusiness.%I', t);
     execute format('create trigger journal after insert or update or delete on womenbusiness.%I for each row execute function womenbusiness._journal_trace()', t);
   end loop;
@@ -1590,6 +1603,49 @@ begin
     'personnes', (select coalesce(jsonb_agg(jsonb_build_object('id', p.acteur, 'nom', p.nom) order by p.nom), '[]')
       from (select distinct on (acteur) acteur, acteur_nom nom from womenbusiness.journal where acteur is not null order by acteur, quand desc) p),
     'total', (select count(*) from womenbusiness.journal));
+end $$;
+
+-- ---------- Annuaire des partenaires (outil de gestion, bureau seulement) ----------
+create or replace function womenbusiness._fiche_annuaire(a womenbusiness.annuaire_partenaires) returns jsonb language sql stable as $$
+  select jsonb_build_object('id', a.id, 'nom', a.nom, 'categorie', a.categorie, 'contact', a.contact, 'fonction', a.fonction,
+    'telephone', a.telephone, 'email', a.email, 'adresse', a.adresse, 'soutien', a.soutien, 'statut', a.statut,
+    'dateContact', womenbusiness._jour(a.date_contact), 'suite', a.suite, 'observations', a.observations, 'majLe', a.maj_le) $$;
+
+create or replace function womenbusiness.annuaire_partenaires() returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  return jsonb_build_object('fiches', (select coalesce(jsonb_agg(womenbusiness._fiche_annuaire(a) order by a.categorie, a.nom, a.id), '[]') from womenbusiness.annuaire_partenaires a));
+end $$;
+
+-- Créer ou modifier une fiche : d = { id (vide = nouvelle), nom, categorie, contact, fonction, telephone, email, adresse, soutien, statut, dateContact, suite, observations }
+create or replace function womenbusiness.enregistrer_fiche_annuaire(d jsonb) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare aid text; a womenbusiness.annuaire_partenaires; dc date;
+begin
+  perform womenbusiness._exiger(array['admin']);
+  if womenbusiness._txt(d, 'nom', 200) = '' then perform womenbusiness._erreur('Indiquez le nom de la structure ou de l''enseigne.'); end if;
+  begin dc := nullif(womenbusiness._txt(d, 'dateContact', 10), '')::date; exception when others then dc := null; end;
+  aid := nullif(womenbusiness._txt(d, 'id', 40), '');
+  if aid is not null and not exists (select 1 from womenbusiness.annuaire_partenaires where id = aid) then perform womenbusiness._erreur('Fiche introuvable (elle a peut-être été supprimée).'); end if;
+  if aid is null then aid := 'f' || to_char(clock_timestamp(), 'YYYYMMDDHH24MISSUS'); end if;
+  insert into womenbusiness.annuaire_partenaires as x (id, nom, categorie, contact, fonction, telephone, email, adresse, soutien, statut, date_contact, suite, observations)
+  values (aid, womenbusiness._txt(d, 'nom', 200), womenbusiness._txt(d, 'categorie', 80), womenbusiness._txt(d, 'contact', 160), womenbusiness._txt(d, 'fonction', 200),
+    womenbusiness._txt(d, 'telephone', 300), womenbusiness._txt(d, 'email', 600), womenbusiness._txt(d, 'adresse', 400), womenbusiness._txt(d, 'soutien', 1000),
+    coalesce(nullif(womenbusiness._txt(d, 'statut', 60), ''), 'Nouveau – à solliciter'), dc, womenbusiness._txt(d, 'suite', 1000), womenbusiness._txt(d, 'observations', 2000))
+  on conflict (id) do update set nom = excluded.nom, categorie = excluded.categorie, contact = excluded.contact, fonction = excluded.fonction,
+    telephone = excluded.telephone, email = excluded.email, adresse = excluded.adresse, soutien = excluded.soutien, statut = excluded.statut,
+    date_contact = excluded.date_contact, suite = excluded.suite, observations = excluded.observations, maj_le = now()
+  returning * into a;
+  return jsonb_build_object('ok', true, 'fiche', womenbusiness._fiche_annuaire(a));
+end $$;
+
+create or replace function womenbusiness.supprimer_fiche_annuaire(aid text) returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+begin
+  perform womenbusiness._exiger(array['admin']);
+  delete from womenbusiness.annuaire_partenaires where id = aid;
+  return '{"ok":true}'::jsonb;
 end $$;
 
 -- ---------- Droits d'exécution ----------
