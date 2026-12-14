@@ -1149,10 +1149,12 @@ declare m womenbusiness.membres; c womenbusiness.membres; r text; em text; uid u
 begin
   select * into m from womenbusiness.membres where user_id = appelant;
   if m.user_id is null or m.role <> 'admin' then perform womenbusiness._erreur('Réservé au bureau.'); end if;
+  perform set_config('womenbusiness.acteur', appelant::text, true);  -- pour l'historique
   if action = 'mdp' then
     select * into c from womenbusiness.membres where user_id = nullif(d ->> 'uid', '')::uuid;
     if c.user_id is null then perform womenbusiness._erreur('Compte introuvable.'); end if;
     perform womenbusiness._peut_gerer(m, c);
+    perform womenbusiness._journal('action', 'Nouveau mot de passe donné', womenbusiness._nom_membre(to_jsonb(c)));
     return '{"ok":true}'::jsonb;
   end if;
   if action = 'supprimer' then
@@ -1382,6 +1384,212 @@ begin
   perform womenbusiness._exiger(array['admin']);
   delete from womenbusiness.courriers where id = cid;
   return '{"ok":true}'::jsonb;
+end $$;
+
+-- ---------- Historique des connexions et des actions ----------
+-- Qui s'est connecté, quand, et qui a fait quoi (comptes, adhésions, publications, documents…).
+-- Consultable par la super administratrice dans l'outil de gestion (rubrique Historique).
+-- Les lignes de plus de 13 mois sont effacées automatiquement.
+create table if not exists womenbusiness.journal (
+  id bigserial primary key,
+  quand timestamptz not null default now(),
+  acteur uuid,                                   -- pas de lien : l'historique reste si le compte est supprimé
+  acteur_nom text not null default '', acteur_role text not null default '',
+  type text not null default 'action' check (type in ('connexion','action')),
+  action text not null default '', cible text not null default '', detail text not null default ''
+);
+create index if not exists journal_quand on womenbusiness.journal (quand desc);
+create index if not exists journal_acteur on womenbusiness.journal (acteur, quand desc);
+alter table womenbusiness.journal enable row level security;
+revoke all on womenbusiness.journal from anon, authenticated;
+
+-- Qui agit : la personne connectée, ou celle du bureau qui passe par la fonction de gestion des comptes
+create or replace function womenbusiness._acteur() returns uuid language plpgsql stable as $$
+begin
+  return coalesce(auth.uid(), nullif(current_setting('womenbusiness.acteur', true), '')::uuid);
+exception when others then return null;
+end $$;
+
+create or replace function womenbusiness._journal(typ text, act text, cib text default '', det text default '', sans_acteur text default 'Automatique')
+returns void language plpgsql security definer set search_path = womenbusiness, public as $$
+declare a uuid := womenbusiness._acteur(); m womenbusiness.membres;
+begin
+  if a is not null then select * into m from womenbusiness.membres where user_id = a; end if;
+  insert into womenbusiness.journal (acteur, acteur_nom, acteur_role, type, action, cible, detail)
+  values (a,
+    case when m.user_id is not null then coalesce(nullif(btrim(m.prenom || ' ' || m.nom), ''), m.email)
+         when a is not null then coalesce((select email from auth.users where id = a), 'Compte inconnu')
+         else sans_acteur end,
+    case when m.user_id is null then '' when m.role = 'admin' and m.super_admin then 'super' else m.role end,
+    typ, left(coalesce(act, ''), 200), left(coalesce(cib, ''), 300), left(coalesce(det, ''), 1000));
+  -- ménage : on ne garde que 13 mois d'historique
+  if random() < 0.02 then delete from womenbusiness.journal where quand < now() - interval '13 months'; end if;
+end $$;
+
+create or replace function womenbusiness._nom_membre(j jsonb) returns text language sql immutable as $$
+  select coalesce(nullif(btrim(coalesce(j ->> 'prenom', '') || ' ' || coalesce(j ->> 'nom', '')), ''), j ->> 'email', '') $$;
+
+create or replace function womenbusiness._profil_txt(role text, sup boolean) returns text language sql immutable as $$
+  select case when role = 'admin' and sup then 'Super administratrice' when role = 'admin' then 'Administratrice'
+    when role = 'partenaire' then 'Partenaire' else 'Adhérente' end $$;
+
+-- Noms lisibles des champs modifiés
+create or replace function womenbusiness._champs_modifies(o jsonb, n jsonb) returns text language sql immutable as $$
+  select coalesce(string_agg(distinct coalesce(case k
+      when 'titre' then 'titre' when 'resume' then 'résumé' when 'contenu' then 'texte' when 'image' then 'image'
+      when 'publie' then 'mise en ligne' when 'public_site' then 'public' when 'adherentes' then 'public' when 'partenaires' then 'public'
+      when 'a_la_une' then 'à la une' when 'debut' then 'dates' when 'fin' then 'dates' when 'statut' then 'statut'
+      when 'description' then 'description' when 'lien' then 'lien' when 'nom' then 'nom' when 'prenom' then 'prénom'
+      when 'telephone' then 'téléphone' when 'entreprise' then 'entreprise' when 'activite' then 'activité' when 'ville' then 'ville'
+      when 'site' then 'site' when 'instagram' then 'Instagram' when 'presentation' then 'présentation' when 'formule' then 'formule'
+      when 'pseudo' then 'pseudo' when 'annuaire' then 'annuaire' when 'secteurs' then 'secteurs' when 'affichage' then 'affichage'
+      when 'categorie' then 'catégorie' when 'destinataires' then 'destinataires' when 'fichier_id' then 'pièce jointe'
+      when 'code' then 'code' when 'avantage' then 'avantage' when 'active' then 'activée' when 'valeur' then 'contenu'
+      when 'donnees' then 'contenu' when 'presence' then 'présence' when 'montant' then 'montant' when 'traite' then 'traité'
+      when 'logo' then 'logo' when 'adresse' then 'adresse' when 'note' then 'note' when 'commentaire' then 'commentaire'
+      when 'modele' then 'modèle' when 'tarif' then 'tarif' when 'lieu' then 'lieu' when 'evenement' then 'événement'
+      else null end, replace(k, '_', ' ')), ', '), '')
+  from jsonb_object_keys(n) k
+  where k not in ('maj_le', 'cree_le', 'id', 'jeton', 'carte_jeton', 'annuaire_le', 'auteur', 'email')
+    and (o -> k) is distinct from (n -> k) $$;
+
+-- Déclencheur posé sur les tables : chaque création, modification ou suppression laisse une trace
+create or replace function womenbusiness._journal_trace() returns trigger
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare o jsonb := case when TG_OP <> 'INSERT' then to_jsonb(OLD) end;
+        n jsonb := case when TG_OP <> 'DELETE' then to_jsonb(NEW) end;
+        r jsonb := coalesce(n, o); t text := TG_TABLE_NAME; verbe text; nom text; cib text; det text := ''; sans text := 'Automatique';
+        ch text;
+begin
+  if TG_OP = 'UPDATE' and o = n then return null; end if;
+  ch := case when TG_OP = 'UPDATE' then womenbusiness._champs_modifies(o, n) else '' end;
+
+  if t = 'membres' then
+    cib := womenbusiness._nom_membre(r);
+    if TG_OP = 'INSERT' then
+      perform womenbusiness._journal('action', 'Compte créé', cib, womenbusiness._profil_txt(n ->> 'role', (n ->> 'super_admin')::boolean));
+    elsif TG_OP = 'DELETE' then
+      perform womenbusiness._journal('action', 'Compte supprimé', cib, womenbusiness._profil_txt(o ->> 'role', (o ->> 'super_admin')::boolean));
+    else
+      if (o ->> 'role', o ->> 'super_admin') is distinct from (n ->> 'role', n ->> 'super_admin') then
+        perform womenbusiness._journal('action', 'Profil changé', cib,
+          womenbusiness._profil_txt(o ->> 'role', (o ->> 'super_admin')::boolean) || ' → ' || womenbusiness._profil_txt(n ->> 'role', (n ->> 'super_admin')::boolean));
+      end if;
+      if (o ->> 'adhesion') is distinct from (n ->> 'adhesion') then
+        perform womenbusiness._journal('action', case n ->> 'adhesion' when 'active' then 'Adhésion validée' when 'demande' then 'Adhésion demandée' else 'Adhésion retirée' end,
+          cib, case when n ->> 'adhesion' = 'active' then 'du ' || coalesce(to_char((n ->> 'adhesion_debut')::date, 'DD/MM/YYYY'), '?') || ' au ' || coalesce(to_char((n ->> 'adhesion_fin')::date, 'DD/MM/YYYY'), '?') else '' end
+          || case when coalesce(n ->> 'formule', '') <> '' then ' · ' || (n ->> 'formule') else '' end, 'HelloAsso ou automatique');
+      elsif (o ->> 'adhesion_debut', o ->> 'adhesion_fin') is distinct from (n ->> 'adhesion_debut', n ->> 'adhesion_fin') then
+        perform womenbusiness._journal('action', 'Dates d''adhésion modifiées', cib,
+          'du ' || coalesce(to_char((n ->> 'adhesion_debut')::date, 'DD/MM/YYYY'), '?') || ' au ' || coalesce(to_char((n ->> 'adhesion_fin')::date, 'DD/MM/YYYY'), '?'), 'HelloAsso ou automatique');
+      end if;
+      if (o ->> 'carte_jeton') is distinct from (n ->> 'carte_jeton') then
+        perform womenbusiness._journal('action', 'Nouvelle carte de membre', cib);
+      end if;
+      ch := womenbusiness._champs_modifies(o - 'role' - 'super_admin' - 'adhesion' - 'adhesion_debut' - 'adhesion_fin', n - 'role' - 'super_admin' - 'adhesion' - 'adhesion_debut' - 'adhesion_fin');
+      if ch <> '' then perform womenbusiness._journal('action', 'Fiche modifiée', cib, ch); end if;
+    end if;
+    return null;
+  end if;
+
+  -- copie de l'agenda du site (js/events.js) : seule une modification faite dans l'outil compte
+  if t = 'evenements' and o -> 'donnees' is not distinct from n -> 'donnees' and o -> 'publie' is not distinct from n -> 'publie'
+     and coalesce(r -> 'donnees', 'null'::jsonb) = 'null'::jsonb then return null; end if;
+
+  nom := case t
+    when 'publications' then 'Publication' when 'documents' then 'Document partagé' when 'courriers' then 'Courrier'
+    when 'evenements' then 'Événement de l''agenda' when 'partenaires' then 'Fiche partenaire' when 'offres' then 'Offre'
+    when 'evenements_partenaires' then 'Événement de partenaire' when 'secteurs' then 'Secteur d''activité'
+    when 'billetterie' then 'Lien de billetterie' when 'achats' then 'Billet ou cotisation' when 'dons' then 'Don'
+    when 'avis' then 'Avis' when 'demandes' then 'Formulaire du site' when 'parametres' then 'Structure du site'
+    else t end;
+  cib := coalesce(nullif(r ->> 'titre', ''), nullif(r ->> 'nom', ''), nullif(r ->> 'libelle', ''), '');
+  if t = 'parametres' then cib := case r ->> 'cle' when 'association' then 'En-tête et signature des courriers' when 'conseil' then 'Conseil d''administration' when 'commissions' then 'Bureau et commissions' else r ->> 'cle' end; end if;
+  if t = 'evenements' then cib := coalesce(nullif(r -> 'donnees' ->> 'titre', ''), r ->> 'titre', r ->> 'id'); end if;
+  if t = 'billetterie' then cib := coalesce((select titre from womenbusiness.evenements where id = r ->> 'evenement'), r ->> 'evenement'); end if;
+  if t in ('achats', 'dons') then
+    cib := concat_ws(' · ', nullif(cib, ''), r ->> 'email');
+    if t = 'achats' and cib = r ->> 'email' then cib := concat_ws(' · ', nullif(r ->> 'evenement', ''), r ->> 'email'); end if;
+    if TG_OP <> 'UPDATE' and coalesce((r ->> 'montant')::numeric, 0) > 0 then det := (r ->> 'montant') || ' €'; end if;
+    if r ->> 'source' = 'helloasso' then sans := 'HelloAsso'; end if;
+  end if;
+  if t = 'avis' then cib := r ->> 'evenement'; end if;
+  if t = 'demandes' then
+    cib := case r ->> 'type' when 'adhesion' then 'Demande d''adhésion' when 'inscription' then 'Inscription à un événement' when 'contact' then 'Message de contact'
+      when 'partenariat' then 'Demande de partenariat' when 'candidature' then 'Candidature aux Awards' when 'newsletter' then 'Lettre d''information' else r ->> 'type' end
+      || case when coalesce(r ->> 'email', '') <> '' then ' · ' || (r ->> 'email') else '' end;
+    sans := 'Visiteuse du site';
+  end if;
+
+  if TG_OP = 'INSERT' then verbe := case when t = 'demandes' then 'reçu' when t in ('achats', 'dons') then 'enregistré' else 'créé' end;
+  elsif TG_OP = 'DELETE' then verbe := 'supprimé';
+  else
+    verbe := 'modifié'; det := ch;
+    if ch = 'mise en ligne' and n ? 'publie' then verbe := case when (n ->> 'publie')::boolean then 'mis en ligne' else 'retiré du site' end; det := ''; end if;
+    if ch = 'statut' then det := (o ->> 'statut') || ' → ' || (n ->> 'statut'); end if;
+    if ch = 'présence' then verbe := 'pointé'; det := n ->> 'presence'; end if;
+    if t = 'demandes' and ch = 'traité' then verbe := case when (n ->> 'traite')::boolean then 'marqué traité' else 'marqué à traiter' end; det := ''; end if;
+  end if;
+  -- accord au féminin pour les mots féminins
+  if nom in ('Publication', 'Fiche partenaire', 'Offre') then
+    verbe := regexp_replace(regexp_replace(verbe, '^(\S*é)(\s|$)', '\1e\2'), '^mis en ligne$', 'mise en ligne');
+  end if;
+  perform womenbusiness._journal('action', nom || ' ' || verbe, cib, det, sans);
+  return null;
+end $$;
+
+do $$ declare t text; begin
+  foreach t in array array['membres','partenaires','offres','billetterie','documents','secteurs','evenements','achats','dons','avis',
+                           'evenements_partenaires','demandes','publications','courriers','parametres'] loop
+    execute format('drop trigger if exists journal on womenbusiness.%I', t);
+    execute format('create trigger journal after insert or update or delete on womenbusiness.%I for each row execute function womenbusiness._journal_trace()', t);
+  end loop;
+end $$;
+
+-- Appelée par le site à chaque connexion (et à l'ouverture de l'outil ou de Mon espace, une fois par heure au plus)
+create or replace function womenbusiness.journal_connexion(quoi text default 'connexion') returns jsonb
+language plpgsql security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; ua text; ou text;
+begin
+  select * into m from womenbusiness.membres where user_id = auth.uid();
+  if m.user_id is null then return '{"ok":true}'::jsonb; end if;  -- identifiant d'un autre site du projet
+  if quoi not in ('connexion', 'gestion', 'espace') then quoi := 'connexion'; end if;
+  if quoi <> 'connexion' and exists (select 1 from womenbusiness.journal where acteur = m.user_id and type = 'connexion' and quand > now() - interval '1 hour') then
+    return '{"ok":true}'::jsonb;
+  end if;
+  begin ua := coalesce(current_setting('request.headers', true)::json ->> 'user-agent', ''); exception when others then ua := ''; end;
+  ou := case when ua ~* 'iphone|ipad' then 'iPhone ou iPad' when ua ~* 'android' then 'Android' when ua ~* 'mobile' then 'téléphone'
+    when ua ~* 'windows' then 'ordinateur Windows' when ua ~* 'mac os' then 'Mac' when ua <> '' then 'ordinateur' else '' end;
+  perform womenbusiness._journal('connexion',
+    case quoi when 'gestion' then 'Ouverture de l''outil de gestion' when 'espace' then 'Ouverture de Mon espace' else 'Connexion' end,
+    '', case when ou <> '' then 'depuis ' || ou else '' end);
+  return '{"ok":true}'::jsonb;
+end $$;
+
+-- Lecture de l'historique : super administratrice uniquement
+create or replace function womenbusiness.admin_journal(f jsonb default '{}') returns jsonb
+language plpgsql stable security definer set search_path = womenbusiness, public as $$
+declare m womenbusiness.membres; typ text := coalesce(f ->> 'type', ''); qui uuid; du date; au date; q text; lim int;
+begin
+  m := womenbusiness._exiger(array['admin']);
+  if not m.super_admin then perform womenbusiness._erreur('Réservé à la super administratrice.'); end if;
+  if coalesce(f ->> 'qui', '') ~ '^[0-9a-f-]{36}$' then qui := (f ->> 'qui')::uuid; end if;
+  if womenbusiness._date_ok(f ->> 'du') then du := (f ->> 'du')::date; end if;
+  if womenbusiness._date_ok(f ->> 'au') then au := (f ->> 'au')::date; end if;
+  q := nullif(lower(btrim(coalesce(f ->> 'recherche', ''))), '');
+  lim := least(greatest(coalesce(nullif(f ->> 'limite', '')::int, 300), 1), 2000);
+  return jsonb_build_object(
+    'lignes', (select coalesce(jsonb_agg(jsonb_build_object('id', j.id, 'quand', j.quand, 'acteur', j.acteur, 'qui', j.acteur_nom, 'role', j.acteur_role,
+        'type', j.type, 'action', j.action, 'cible', j.cible, 'detail', j.detail) order by j.quand desc, j.id desc), '[]')
+      from (select * from womenbusiness.journal j
+            where (typ = '' or j.type = typ) and (qui is null or j.acteur = qui)
+              and (du is null or (j.quand at time zone 'America/Guadeloupe')::date >= du)
+              and (au is null or (j.quand at time zone 'America/Guadeloupe')::date <= au)
+              and (q is null or lower(j.acteur_nom || ' ' || j.action || ' ' || j.cible || ' ' || j.detail) like '%' || q || '%')
+            order by j.quand desc, j.id desc limit lim) j),
+    'personnes', (select coalesce(jsonb_agg(jsonb_build_object('id', p.acteur, 'nom', p.nom) order by p.nom), '[]')
+      from (select distinct on (acteur) acteur, acteur_nom nom from womenbusiness.journal where acteur is not null order by acteur, quand desc) p),
+    'total', (select count(*) from womenbusiness.journal));
 end $$;
 
 -- ---------- Droits d'exécution ----------

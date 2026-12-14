@@ -205,6 +205,7 @@ Adresse : **https://women-business971.fr/gestion.html** (bouton **Outil de gesti
 | Créer des comptes adhérentes et partenaires, changer leur profil ou leur mot de passe, retirer leur accès | oui | oui |
 | Créer, nommer ou retirer une administratrice ou une super administratrice | non | oui |
 | **Structure du site** : en-tête et signature des courriers (SIRET, RNA, logo), conseil d'administration, commissions | non | oui |
+| **Historique** : connexions (qui, quand, sur quel appareil) et actions (comptes, adhésions, publications, documents, agenda, formulaires, paiements…), 13 mois gardés, export Excel | non | oui |
 
 Les droits sont vérifiés par la base de données : même en bricolant la page, une administratrice ne peut pas dépasser ses droits. Personne ne peut s'enlever ses propres droits (pour éviter de se retrouver sans super administratrice).
 
