@@ -154,7 +154,10 @@
     majParametre: function (cle, valeur) { return rpc("maj_parametre", { cle: cle, valeur: valeur }); },
     courriers: function () { return rpc("courriers").then(function (r) { return r.courriers; }); },
     enregistrerCourrier: function (d) { return rpc("enregistrer_courrier", { d: d }); },
-    supprimerCourrier: function (id) { return rpc("supprimer_courrier", { cid: id }); }
+    supprimerCourrier: function (id) { return rpc("supprimer_courrier", { cid: id }); },
+    annuairePartenaires: function () { return rpc("annuaire_partenaires").then(function (r) { return r.fiches; }); },
+    enregistrerFicheAnnuaire: function (d) { return rpc("enregistrer_fiche_annuaire", { d: d }).then(function (r) { return r.fiche; }); },
+    supprimerFicheAnnuaire: function (id) { return rpc("supprimer_fiche_annuaire", { aid: id }); }
   };
   /* création de comptes et nouveaux mots de passe : fonction serveur « womenbusiness-comptes » (clé de service côté Supabase) */
   var comptes = function (corps) {

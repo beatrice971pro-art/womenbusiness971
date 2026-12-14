@@ -1,7 +1,7 @@
 /* =========================================================
    OUTIL DE GESTION — réservé au bureau
    · administratrice : tableau de bord, publications (avec leur public),
-     utilisatrices et profils, mise à disposition, courriers et documents types
+     utilisatrices et profils, annuaire des partenaires à solliciter, mise à disposition, courriers et documents types
    · super administratrice : en plus, la structure du site (comptes du bureau,
      en-tête et signature des courriers, conseil d'administration, commissions)
      et l'historique des connexions et des actions
@@ -74,6 +74,7 @@
     ["publications", "Publications", "✎"],
     ["agenda", "Agenda", "◆"],
     ["adherentes", "Adhérentes", "❀"],
+    ["annuaire", "Annuaire des partenaires", "☷"],
     ["comptes", "Utilisatrices et profils", "☺"],
     ["docs", "Mise à disposition", "⇩"],
     ["courriers", "Courriers et documents types", "✉"],
@@ -131,6 +132,7 @@
             '<button class="btn btn-ghost" data-aller="agenda">◆ Ajouter un événement</button>' +
             '<button class="btn btn-ghost" data-aller="courriers">✉ Préparer un courrier</button>' +
             '<button class="btn btn-ghost" data-aller="comptes">☺ Créer un compte</button>' +
+            '<button class="btn btn-ghost" data-aller="annuaire">☷ Annuaire des partenaires</button>' +
             '<a class="btn btn-ghost" href="espace.html#pointage">▣ Pointage à l\'entrée</a></div></section>' +
           '<section class="g-carte"><h2>Adhésions qui se terminent dans le mois</h2>' + (bientot.length ? "<ul class=\"g-liste\">" + bientot.map(function (u) { return "<li><b>" + esc(nomDe(u)) + "</b> · fin le " + esc(jourFr(u.adhesionFin)) + ' · <a href="mailto:' + esc(u.email) + '">écrire</a></li>'; }).join("") + "</ul>" : '<p class="small-muted">Aucune pour le moment.</p>') + "</section>" +
         "</div>" +
@@ -496,6 +498,142 @@
       document.body.appendChild(a); a.click(); a.remove();
     });
     charger(true);
+  };
+
+  /* =========================================================
+     ANNUAIRE DES PARTENAIRES (structures à solliciter, suivi des démarches)
+     Réservé au bureau : rien n'est affiché sur le site.
+     ========================================================= */
+  var ANN_CATS = ["Institution publique", "Réseau économique / consulaire", "Financement / accompagnement", "Banque / mécénat", "Entreprise / mécénat",
+    "Bureautique / fournitures", "Fleuriste / décoration", "Restauration / traiteur", "Boissons", "Mode / maroquinerie", "Bazar / maison",
+    "Beauté / bien-être", "Lieu / hôtellerie", "Média", "Handicap / santé"];
+  var ANN_STATUTS = [["Nouveau – à solliciter", "#cfe0f6"], ["Déjà sollicité", "#f8e7a8"], ["Relancé", "#e2d6f3"], ["Réponse positive", "#cdebd4"], ["Réponse négative", "#f6cfcf"], ["Sans réponse", "#e4e0e2"]];
+  var annCouleur = function (s) { var c = ANN_STATUTS.filter(function (x) { return x[0] === s; })[0]; return c ? c[1] : "#e4e0e2"; };
+  var ANN_CHAMPS = ["nom", "categorie", "contact", "fonction", "telephone", "email", "adresse", "soutien", "statut", "dateContact", "suite", "observations"];
+  VUES.annuaire = function () {
+    var fiches = [], filtreSt = "", filtreCat = "", recherche = "";
+    main.innerHTML = '<div class="g-titre"><h1>Annuaire des partenaires</h1><p>Les structures, enseignes et institutions à solliciter pour les événements, avec le suivi des démarches. Réservé au bureau : rien n\'est affiché sur le site.</p></div>' +
+      '<div id="ann-fiche"></div>' +
+      '<section class="g-carte"><div class="g-entete"><h2 id="ann-total">Annuaire</h2><div class="g-actions">' +
+        '<input type="search" id="ann-recherche" placeholder="Rechercher un nom, un contact, une ville…" aria-label="Rechercher dans l\'annuaire">' +
+        '<select id="ann-cat" aria-label="Catégorie"><option value="">Toutes les catégories</option>' + ANN_CATS.map(function (c) { return "<option>" + esc(c) + "</option>"; }).join("") + "</select>" +
+        '<button class="btn btn-small" id="ann-ajouter">+ Ajouter une fiche</button><button class="btn btn-ghost btn-small" id="ann-export">⤓ Exporter (Excel)</button></div></div>' +
+        '<div class="g-ann-barre" id="ann-barre" aria-hidden="true"></div>' +
+        '<div class="g-filtres" id="ann-filtres"></div>' +
+        '<div id="ann-liste"><p class="small-muted">Chargement…</p></div>' +
+        '<p class="g-aide">Changez le statut, la date du dernier contact ou la suite donnée directement sur la fiche : c\'est enregistré aussitôt, pour tout le bureau. Quand un partenaire s\'engage, créez-lui un compte dans « Utilisatrices et profils » (profil Partenaire) pour qu\'il apparaisse sur la page Partenaires du site.</p></section>';
+    var visibles = function () {
+      var q = recherche.toLowerCase();
+      return fiches.filter(function (f) {
+        return (!filtreSt || f.statut === filtreSt) && (!filtreCat || f.categorie === filtreCat) &&
+          (!q || ANN_CHAMPS.some(function (k) { return String(f[k] || "").toLowerCase().indexOf(q) > -1; }));
+      });
+    };
+    var lignes = function (label, v, type) {
+      if (!v) return "";
+      return '<div class="g-ann-ln"><span>' + label + "</span><span>" + String(v).split(/\n+/).filter(Boolean).map(function (p) {
+        if (type === "mail" && /^[^\s@]+@[^\s@]+$/.test(p)) return '<a href="mailto:' + esc(p) + '">' + esc(p) + "</a>";
+        if (type === "tel" && /^[\d\s+.()]+/.test(p)) { var n = (p.match(/^[\d\s+.]+/) || [""])[0].replace(/[\s.]/g, ""); return n.length >= 9 ? '<a href="tel:' + esc(n) + '">' + esc(p) + "</a>" : esc(p); }
+        return esc(p);
+      }).join("<br>") + "</span></div>";
+    };
+    var carte = function (f) {
+      return '<article class="g-ann" data-id="' + esc(f.id) + '" style="--ann:' + annCouleur(f.statut) + '">' +
+        '<h3><button class="linkish g-nom" data-ann-modifier><b>' + esc(f.nom) + "</b></button></h3>" +
+        (f.contact || f.fonction ? '<p class="g-ann-qui">' + esc([f.contact, f.fonction].filter(Boolean).join(" · ")) + "</p>" : "") +
+        lignes("Tél.", f.telephone, "tel") + lignes("E-mail", f.email, "mail") + lignes("Adresse", f.adresse) +
+        (f.soutien ? '<p class="g-ann-soutien"><b>À demander :</b> ' + esc(f.soutien) + "</p>" : "") +
+        (f.observations ? "<details><summary>Observations</summary><p>" + esc(f.observations) + "</p></details>" : "") +
+        '<div class="g-ann-suivi"><select data-ann="statut" aria-label="Statut de ' + esc(f.nom) + '">' + ANN_STATUTS.map(function (s) { return "<option" + (s[0] === f.statut ? " selected" : "") + ">" + esc(s[0]) + "</option>"; }).join("") +
+          (ANN_STATUTS.some(function (s) { return s[0] === f.statut; }) ? "" : "<option selected>" + esc(f.statut) + "</option>") + "</select>" +
+          '<input type="date" data-ann="dateContact" value="' + esc(f.dateContact || "") + '" aria-label="Date du dernier contact" title="Date du dernier contact">' +
+          '<input class="g-large" data-ann="suite" value="' + esc(f.suite || "") + '" placeholder="Suite donnée (réponse, rendez-vous, relance…)" aria-label="Suite donnée" maxlength="1000"></div>' +
+        "</article>";
+    };
+    var dessiner = function () {
+      var n = fiches.length || 1;
+      $("#ann-barre").innerHTML = ANN_STATUTS.map(function (s) { var k = fiches.filter(function (f) { return f.statut === s[0]; }).length; return k ? '<i style="width:' + (k / n * 100) + "%;background:" + s[1] + '"></i>' : ""; }).join("");
+      $("#ann-filtres").innerHTML = '<button class="chip' + (!filtreSt ? " is-active" : "") + '" data-st="">Toutes (' + fiches.length + ")</button>" + ANN_STATUTS.map(function (s) {
+        var k = fiches.filter(function (f) { return f.statut === s[0]; }).length;
+        return '<button class="chip' + (filtreSt === s[0] ? " is-active" : "") + '" data-st="' + esc(s[0]) + '"><span class="g-ann-pastille" style="background:' + s[1] + '"></span>' + esc(s[0]) + " (" + k + ")</button>";
+      }).join("");
+      var l = visibles();
+      $("#ann-total").textContent = l.length + " fiche" + (l.length > 1 ? "s" : "") + (l.length !== fiches.length ? " sur " + fiches.length : "");
+      if (!fiches.length) { $("#ann-liste").innerHTML = vide("L'annuaire est vide. Ajoutez une première fiche, ou importez les partenaires existants (voir LISEZMOI)."); return; }
+      if (!l.length) { $("#ann-liste").innerHTML = vide("Aucune fiche ne correspond. Essayez un autre mot ou retirez un filtre."); return; }
+      var cats = ANN_CATS.concat(l.map(function (f) { return f.categorie; }).filter(function (c, i, t) { return ANN_CATS.indexOf(c) < 0 && t.indexOf(c) === i; }));
+      $("#ann-liste").innerHTML = cats.map(function (c) {
+        var g = l.filter(function (f) { return f.categorie === c; }).sort(function (a, b) { return a.nom.localeCompare(b.nom, "fr"); });
+        return g.length ? '<h3 class="g-ann-cat">' + esc(c || "Sans catégorie") + " <small>" + g.length + '</small></h3><div class="g-anns">' + g.map(carte).join("") + "</div>" : "";
+      }).join("");
+    };
+    var charger = function () { return API.annuairePartenaires().then(function (l) { fiches = l || []; dessiner(); }).catch(function (e) { $("#ann-liste").innerHTML = vide(esc(e.message || "Annuaire indisponible.")); }); };
+    var ficheDe = function (el) { var a = el.closest("[data-id]"); return a && fiches.filter(function (f) { return f.id === a.dataset.id; })[0]; };
+    var enregistrer = function (f) {
+      return API.enregistrerFicheAnnuaire(f).then(function (n) {
+        var i = -1; fiches.forEach(function (x, j) { if (x.id === n.id) i = j; });
+        if (i > -1) fiches[i] = n; else fiches.push(n);
+        return n;
+      });
+    };
+    var ouvrir = function (f) {
+      var nouveau = !f; f = f || { statut: ANN_STATUTS[0][0], categorie: filtreCat || ANN_CATS[0] };
+      var cats = ANN_CATS.indexOf(f.categorie) < 0 && f.categorie ? ANN_CATS.concat([f.categorie]) : ANN_CATS;
+      var ch = function (nom, label, extra) { return "<label>" + label + '<input name="' + nom + '" value="' + esc(f[nom] || "") + '"' + (extra || "") + "></label>"; };
+      var zt = function (nom, label, rows, aide) { return "<label>" + label + (aide ? " <small>" + aide + "</small>" : "") + '<textarea name="' + nom + '" rows="' + rows + '">' + esc(f[nom] || "") + "</textarea></label>"; };
+      $("#ann-fiche").innerHTML = '<section class="g-carte g-fiche" id="ann-form-carte" tabindex="-1"><div class="g-entete"><h2>' + (nouveau ? "Nouvelle fiche" : esc(f.nom)) + '</h2><button class="linkish" data-ann-fermer>Fermer</button></div>' +
+        '<form class="form g-form" id="ann-form" novalidate><div class="g-ligne">' + ch("nom", "Structure ou enseigne *", ' maxlength="200" required') +
+          '<label>Catégorie<select name="categorie">' + cats.map(function (c) { return "<option" + (c === f.categorie ? " selected" : "") + ">" + esc(c) + "</option>"; }).join("") + "</select></label>" +
+          '<label>Statut<select name="statut">' + ANN_STATUTS.map(function (s) { return "<option" + (s[0] === f.statut ? " selected" : "") + ">" + esc(s[0]) + "</option>"; }).join("") + "</select></label></div>" +
+        '<div class="g-ligne">' + ch("contact", "Contact", ' maxlength="160"') + ch("fonction", "Fonction", ' maxlength="200"') + "</div>" +
+        '<div class="g-ligne">' + zt("telephone", "Téléphone", 2, "un par ligne") + zt("email", "E-mail", 2, "un par ligne") + "</div>" +
+        ch("adresse", "Adresse ou site", ' maxlength="400"') + zt("soutien", "Soutien à demander", 2) +
+        '<div class="g-ligne"><label>Date du dernier contact<input type="date" name="dateContact" value="' + esc(f.dateContact || "") + '"></label>' + ch("suite", "Suite donnée", ' maxlength="1000"') + "</div>" +
+        zt("observations", "Observations", 3) +
+        '<div class="g-actions"><button class="btn" type="submit" id="ann-ok">Enregistrer</button>' + (nouveau ? "" : '<button type="button" class="btn btn-ghost btn-small g-danger" data-ann-suppr>Supprimer la fiche</button>') + '</div><p class="form-status" role="status"></p></form></section>';
+      var sec = $("#ann-form-carte"), form = $("#ann-form");
+      sec.addEventListener("click", function (e) {
+        if (e.target.closest("[data-ann-fermer]")) $("#ann-fiche").innerHTML = "";
+        if (e.target.closest("[data-ann-suppr]")) {
+          if (!confirm("Supprimer définitivement la fiche « " + f.nom + (f.contact ? " · " + f.contact : "") + " » ?")) return;
+          API.supprimerFicheAnnuaire(f.id).then(function () { fiches = fiches.filter(function (x) { return x.id !== f.id; }); $("#ann-fiche").innerHTML = ""; dessiner(); toast("Fiche supprimée"); }, echec);
+        }
+      });
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var d = champs(form), st = $(".form-status", form);
+        if (!d.nom) { st.className = "form-status err"; st.textContent = "Indiquez le nom de la structure ou de l'enseigne."; return; }
+        if (!nouveau) d.id = f.id;
+        occupe($("#ann-ok"), true);
+        enregistrer(d).then(function (n) { $("#ann-fiche").innerHTML = ""; dessiner(); toast("Fiche « " + n.nom + " » enregistrée"); var c = $('.g-ann[data-id="' + n.id + '"]'); if (c) c.scrollIntoView({ block: "center" }); },
+          function (er) { st.className = "form-status err"; st.textContent = er.message; occupe($("#ann-ok"), false); });
+      });
+      sec.scrollIntoView({ behavior: "smooth", block: "start" }); sec.focus({ preventScroll: true });
+    };
+    $("#ann-recherche").addEventListener("input", function () { recherche = this.value.trim(); dessiner(); });
+    $("#ann-cat").addEventListener("change", function () { filtreCat = this.value; dessiner(); });
+    $("#ann-filtres").addEventListener("click", function (e) { var b = e.target.closest("[data-st]"); if (!b) return; filtreSt = b.dataset.st === filtreSt ? "" : b.dataset.st; dessiner(); });
+    $("#ann-ajouter").addEventListener("click", function () { ouvrir(null); });
+    $("#ann-liste").addEventListener("click", function (e) { var b = e.target.closest("[data-ann-modifier]"); if (b) ouvrir(ficheDe(b)); });
+    $("#ann-liste").addEventListener("change", function (e) {
+      var el = e.target.closest("[data-ann]"); if (!el) return;
+      var f = ficheDe(el), k = el.dataset.ann; if (!f || (f[k] || "") === el.value) return;
+      var d = {}; ANN_CHAMPS.forEach(function (c) { d[c] = f[c] || ""; }); d.id = f.id; d[k] = el.value;
+      if (k === "statut" && !d.dateContact && el.value !== ANN_STATUTS[0][0]) d.dateContact = aujourdhui();
+      enregistrer(d).then(function () { toast("Enregistré : " + f.nom); if (k === "statut") dessiner(); else { var a = el.closest(".g-ann"), n = fiches.filter(function (x) { return x.id === f.id; })[0]; if (a && n) a.outerHTML = carte(n); } },
+        function (er) { el.value = f[k] || ""; echec(er); });
+    });
+    $("#ann-export").addEventListener("click", function () {
+      var l = visibles(), cel = function (v) { v = String(v == null ? "" : v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var t = [["Structure", "Catégorie", "Contact", "Fonction", "Téléphone", "E-mail", "Statut", "Dernier contact", "Suite donnée", "Soutien à demander", "Adresse", "Observations"]].concat(l.map(function (f) {
+        return [f.nom, f.categorie, f.contact, f.fonction, f.telephone, f.email, f.statut, f.dateContact ? jourFr(f.dateContact, { day: "2-digit", month: "2-digit", year: "numeric" }) : "", f.suite, f.soutien, f.adresse, f.observations];
+      }));
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["﻿" + t.map(function (r) { return r.map(cel).join(";"); }).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+      a.download = "annuaire-partenaires-women-business-" + aujourdhui() + ".csv";
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+    charger();
   };
 
   /* =========================================================
