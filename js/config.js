@@ -40,9 +40,9 @@ window.WB_CONFIG = {
   // (association d'intérêt général, à vérifier auprès des impôts) : le site l'annoncera alors.
   recuFiscal: false,
 
-  // Formules d'adhésion. prix : à compléter quand le montant est voté (vide = le site n'affiche pas de montant)
+  // Formules d'adhésion. prix : vide = le site n'affiche pas de montant. Adhésion : 35 € par an (décision du bureau, décembre 2026)
   formules: [
-    { nom: "Adhérente", prix: "", periode: "par an", pour: "Entrepreneures, porteuses de projet, indépendantes",
+    { nom: "Adhérente", prix: "35 €", periode: "par an", pour: "Entrepreneures, porteuses de projet, indépendantes",
       avantages: ["Tarif réduit sur tous les événements", "Accès au réseau d'entraide entre membres", "Mise en avant de votre entreprise sur nos réseaux", "Priorité d'inscription aux ateliers"], vedette: true },
     { nom: "Solidaire", prix: "", periode: "par an", pour: "Étudiantes, jeunes diplômées, demandeuses d'emploi",
       avantages: ["Les mêmes avantages que la formule Adhérente", "Sur simple déclaration, sans justificatif"] },

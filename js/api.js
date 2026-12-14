@@ -56,8 +56,12 @@
         });
     },
     connexion: function (email, mdp) {
-      return auth(sb.auth.signInWithPassword({ email: String(email || "").trim().toLowerCase(), password: mdp || "" })).then(moiSupa);
+      return auth(sb.auth.signInWithPassword({ email: String(email || "").trim().toLowerCase(), password: mdp || "" }))
+        .then(function () { return rpc("journal_connexion", { quoi: "connexion" }).catch(function () {}); }) // historique des connexions
+        .then(moiSupa);
     },
+    /* historique : ouverture de l'outil de gestion ou de Mon espace (une trace par heure au plus) */
+    journal: function (quoi) { return rpc("journal_connexion", { quoi: quoi }).catch(function () {}); },
     deconnexion: function () { return sb.auth.signOut().then(function () { return { ok: true }; }); },
     majProfil: function (d) {
       var etapes = Promise.resolve(), courantEmail = (api.utilisateur() || {}).email, nouveau = String(d.email || "").trim().toLowerCase();
@@ -126,6 +130,7 @@
     agenda: function () { return rpc("agenda").then(function (r) { return r.agenda; }); },
     adminEvenement: function (d, publie) { return rpc("admin_evenement", { d: d, publie: publie !== false }); },
     adminRole: function (id, d) { return rpc("admin_role", { uid: id, d: d }); },
+    adminJournal: function (f) { return rpc("admin_journal", { f: f || {} }); },
     adminRetirer: function (id) { return rpc("admin_retirer", { uid: id }); },
     creerCompte: function (d) { return comptes(Object.assign({ action: "creer" }, d)); },
     mdpCompte: function (id, mdp) { return comptes({ action: "mdp", uid: id, mdp: mdp }); },

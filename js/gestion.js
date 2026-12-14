@@ -4,6 +4,7 @@
      utilisatrices et profils, mise à disposition, courriers et documents types
    · super administratrice : en plus, la structure du site (comptes du bureau,
      en-tête et signature des courriers, conseil d'administration, commissions)
+     et l'historique des connexions et des actions
    Les droits sont vérifiés par la base (supabase.sql), l'écran ne fait que suivre.
    ========================================================= */
 (function () {
@@ -76,6 +77,7 @@
     ["comptes", "Utilisatrices et profils", "☺"],
     ["docs", "Mise à disposition", "⇩"],
     ["courriers", "Courriers et documents types", "✉"],
+    ["historique", "Historique", "⏱", true],
     ["structure", "Structure du site", "⚙", true],
     ["compte", "Mon compte", "●"]
   ];
@@ -905,6 +907,56 @@
   /* =========================================================
      STRUCTURE DU SITE (super administratrice)
      ========================================================= */
+  /* =========================================================
+     HISTORIQUE DES CONNEXIONS ET DES ACTIONS (super administratrice)
+     ========================================================= */
+  VUES.historique = function () {
+    if (!moi.superAdmin) { main.innerHTML = vide("Réservé à la super administratrice."); return; }
+    var f = { type: "", qui: "", du: "", au: "", recherche: "", limite: 500 }, lignes = [], minuterie = null;
+    var ROLE = { super: "super admin", admin: "bureau", partenaire: "partenaire", adherente: "adhérente" };
+    main.innerHTML = '<div class="g-titre"><h1>Historique</h1><p>Qui s\'est connecté, quand, et qui a fait quoi : comptes créés ou supprimés, adhésions validées, publications, documents, agenda, structure du site, formulaires reçus, paiements… Tout est noté automatiquement par la base. L\'historique garde 13 mois.</p></div>' +
+      '<section class="g-carte"><div class="g-entete"><h2 id="hi-total">Historique</h2><div class="g-actions"><input type="search" id="hi-recherche" placeholder="Rechercher un nom, une action…" aria-label="Rechercher"><button class="btn btn-ghost btn-small" id="hi-export">⤓ Exporter (Excel)</button></div></div>' +
+        '<div class="g-filtres" id="hi-type">' + [["", "Tout"], ["connexion", "Connexions"], ["action", "Actions"]].map(function (x) { return '<button class="chip' + (x[0] === f.type ? " is-active" : "") + '" data-type="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
+        '<div class="form g-form"><div class="g-ligne"><label>Personne<select id="hi-qui"><option value="">Tout le monde</option></select></label>' +
+        '<label>Du<input type="date" id="hi-du"></label><label>Au<input type="date" id="hi-au"></label></div></div>' +
+        '<div id="hi-liste"><p class="small-muted">Chargement…</p></div></section>';
+    var dessiner = function () {
+      $("#hi-total").textContent = lignes.length + " ligne" + (lignes.length > 1 ? "s" : "") + (lignes.length >= f.limite ? " (les plus récentes)" : "");
+      $("#hi-liste").innerHTML = lignes.length ? '<div class="g-table-defile"><table class="g-table"><thead><tr><th>Date et heure</th><th>Qui</th><th>Action</th><th>Concerne</th><th>Détail</th></tr></thead><tbody>' + lignes.map(function (l) {
+        return "<tr><td>" + esc(heureFr(l.quand)) + "</td><td><b>" + esc(l.qui) + "</b>" + (ROLE[l.role] ? "<br><small>" + ROLE[l.role] + "</small>" : "") + "</td>" +
+          '<td><span class="badge' + (l.type === "connexion" ? " past" : "") + '">' + (l.type === "connexion" ? "connexion" : "action") + "</span> " + esc(l.action) + "</td>" +
+          "<td>" + esc(l.cible || "—") + "</td><td><small>" + esc(l.detail || "") + "</small></td></tr>";
+      }).join("") + "</tbody></table></div>" : vide("Rien dans l'historique pour ces critères. Les connexions et les actions sont notées depuis la mise à jour de la base (supabase.sql relancé).");
+    };
+    var charger = function () {
+      API.adminJournal(f).then(function (r) {
+        lignes = r.lignes || [];
+        var sel = $("#hi-qui"), garde = sel.value;
+        sel.innerHTML = '<option value="">Tout le monde</option>' + (r.personnes || []).map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === garde ? " selected" : "") + ">" + esc(p.nom) + "</option>"; }).join("");
+        dessiner();
+      }, function (er) {
+        $("#hi-liste").innerHTML = vide(/admin_journal|function|fonction/i.test(er.message || "") ? "L'historique n'est pas encore installé : relancez <b>supabase.sql</b> dans Supabase (SQL Editor › Run)." : esc(er.message));
+      });
+    };
+    $("#hi-type").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-type]"); if (!b) return; f.type = b.dataset.type;
+      $$("#hi-type .chip").forEach(function (c) { c.classList.toggle("is-active", c === b); }); charger();
+    });
+    $("#hi-qui").addEventListener("change", function () { f.qui = this.value; charger(); });
+    $("#hi-du").addEventListener("change", function () { f.du = this.value; charger(); });
+    $("#hi-au").addEventListener("change", function () { f.au = this.value; charger(); });
+    $("#hi-recherche").addEventListener("input", function () { f.recherche = this.value.trim(); clearTimeout(minuterie); minuterie = setTimeout(charger, 350); });
+    $("#hi-export").addEventListener("click", function () {
+      var cel = function (v) { v = String(v == null ? "" : v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var t = [["Date et heure", "Qui", "Profil", "Type", "Action", "Concerne", "Détail"]].concat(lignes.map(function (l) { return [heureFr(l.quand), l.qui, ROLE[l.role] || "", l.type, l.action, l.cible, l.detail]; }));
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["﻿" + t.map(function (r) { return r.map(cel).join(";"); }).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+      a.download = "historique-women-business-" + aujourdhui() + ".csv";
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+    charger();
+  };
+
   VUES.structure = function () {
     if (!moi.superAdmin) { main.innerHTML = vide("Réservé à la super administratrice."); return; }
     parametres(true).then(function (p) {
@@ -1069,5 +1121,5 @@
     aller((location.hash || "").slice(1) || "accueil");
   };
   window.addEventListener("hashchange", function () { var h = (location.hash || "").slice(1); if (moi && moi.role === "admin" && h && h !== rubrique) aller(h); });
-  Promise.all([API.charge, API.agendaPret]).then(function (r) { moi = r[0]; demarrer(); });
+  Promise.all([API.charge, API.agendaPret]).then(function (r) { moi = r[0]; if (moi && moi.role === "admin" && API.journal) API.journal("gestion"); demarrer(); });
 })();
