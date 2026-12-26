@@ -3,6 +3,6 @@
 - Pages publiques : accueil, association, agenda, actualités, partenaires, adhésion, contact
 - `espace.html` : Mon espace (adhérentes, partenaires, bureau) — comptes, annuaire, offres, billets avec QR code, avis, dons, pointage
 - `js/config.js` : réglages (connexion Supabase, coordonnées, liens de paiement) · `js/events.js` : agenda
-- `supabase.sql` et `supabase/functions/womenbusiness-helloasso` : l'espace `womenbusiness` dans le projet Supabase « sites-clients » et la réception des paiements HelloAsso
+- `supabase/functions/` : fonctions serveur (réception des paiements HelloAsso, gestion des comptes)
 
-Procédure complète de mise en ligne et de configuration : voir **LISEZMOI.md**.
+Le mode opératoire et le script de la base de données sont conservés à part, hors de ce dépôt public.

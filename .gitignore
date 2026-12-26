@@ -4,3 +4,7 @@ Thumbs.db
 supabase/.temp/
 supabase/.branches/
 node_modules/
+# Documents privés, conservés hors de ce dépôt public
+LISEZMOI.md
+supabase*.sql
+import-annuaire*.sql
